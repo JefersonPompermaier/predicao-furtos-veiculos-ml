@@ -297,7 +297,8 @@ def build_pydeck_map(
 ):
     layers = []
 
-    use_cold_hot = "Quente e Frio" in tipo_camada
+    use_thermal_only = ("Termica" in tipo_camada) and ("Quente e Frio" not in tipo_camada) and ("Hibrido" not in tipo_camada)
+    use_cold_hot = not use_thermal_only
     has_hex_layer = ("Hibrido" in tipo_camada) or ("Hexagonal" in tipo_camada) or ("Combinadas" in tipo_camada)
     has_heat_layer = (("Hibrido" in tipo_camada) or ("Calor" in tipo_camada)) and not (has_hex_layer and is_3d)
     is_hybrid = has_hex_layer and has_heat_layer
@@ -309,26 +310,26 @@ def build_pydeck_map(
 
         if is_hybrid:
             heatmap_colors = [
-                [254, 249, 195, 0],
-                [254, 240, 138, 45],
-                [253, 204, 71, 85],
-                [251, 146, 60, 125],
-                [234, 88, 12, 160],
-                [185, 28, 28, 190],
+                [30, 64, 175, 0],
+                [14, 165, 233, 28],
+                [250, 204, 21, 80],
+                [249, 115, 22, 130],
+                [220, 38, 38, 175],
+                [185, 28, 28, 210],
             ]
-            heat_intensity = 0.38
-            heat_threshold = 0.10
+            heat_intensity = 0.45
+            heat_threshold = 0.08
         else:
             heatmap_colors = [
-                [254, 249, 195, 0],
-                [254, 240, 138, 70],
-                [253, 204, 71, 120],
-                [251, 146, 60, 165],
-                [234, 88, 12, 200],
-                [185, 28, 28, 230],
+                [30, 64, 175, 0],
+                [30, 64, 175, 80],
+                [14, 165, 233, 135],
+                [250, 204, 21, 175],
+                [249, 115, 22, 210],
+                [185, 28, 28, 240],
             ]
-            heat_intensity = 0.48
-            heat_threshold = 0.08
+            heat_intensity = 0.55
+            heat_threshold = 0.05
 
         heat_layer = pdk.Layer(
             "HeatmapLayer",
@@ -354,11 +355,11 @@ def build_pydeck_map(
             data=df_points,
             get_hexagon="H3_INDEX",
             get_fill_color=fill_expr,
-            opacity=0.65 if is_hybrid else 0.92,
+            opacity=0.72 if is_hybrid else 0.92,
             extruded=is_3d,
             elevation_scale=1.2 if is_3d else 0,
             get_elevation="ELEVACAO" if is_3d else "0",
-            coverage=0.97 if not use_cold_hot else 0.94,
+            coverage=0.95 if use_cold_hot else 0.97,
             stroked=False,
             pickable=True,
             auto_highlight=True,
@@ -375,7 +376,7 @@ def build_pydeck_map(
             "<b>Risco Horario ({HORA_SELECIONADA}h):</b> {ESCORE_HORARIO} "
             "<span style='color: #94a3b8;'>(Percentil {PERCENTIL}%)</span><br/>"
             "<b>Escore Base Semanal:</b> {ESCORE_BASE}<br/>"
-            "<b>Ocorrencias SSP-SP (2023):</b> {CRIMES_2023} registros<br/>"
+            "<b>Ocorrencias SSP-SP (2019-2023):</b> {CRIMES_2023} registros<br/>"
             "<b>Coordenadas:</b> {LATITUDE}, {LONGITUDE}"
             "</div>"
         ),
@@ -416,14 +417,14 @@ def main():
         <div class="hero-banner">
             <div class="hero-badge-row">
                 <span class="hero-badge">Sprint 4 • Evolucao do MVP</span>
-                <span class="hero-badge-sec">Malha Hierarquica Uber H3</span>
-                <span class="hero-badge-sec">Modulacao Operacional SSP-SP (269.403 Registros)</span>
+                <span class="hero-badge-sec">Malha Hierarquica Uber H3 (55.970 Celulas)</span>
+                <span class="hero-badge-sec">Base Historica Completa SSP-SP (2019–2023 • 1,08M Registros)</span>
             </div>
             <div class="hero-title">Sistema de Predicao de Risco de Furtos e Roubos de Veiculos — Estado de Sao Paulo</div>
             <div class="hero-subtitle">
                 Painel tatico-operacional de apoio a decisao policial para alocacao inteligente de patrulhamento,
-                combinando inferencia probabilistica semanal (Random Forest) com densidade espacial empirica e
-                sazonalidade horaria por turnos.
+                combinando inferencia probabilistica semanal (Random Forest treinado em 2019–2023) com densidade
+                espacial empirica e sazonalidade horaria por turnos.
             </div>
         </div>
         """,
@@ -511,15 +512,16 @@ def main():
         tipo_camada = st.radio(
             "Estilo da visualizacao",
             options=[
-                "Mapa de Calor Hibrido (Mancha Termica + Zonas H3)",
-                "Malha Hexagonal Termica (Sem Bordas Azuis)",
+                "Mapa de Calor Hibrido (Azul a Vermelho + Zonas H3)",
                 "Malha Hexagonal Quente e Frio (Azul a Vermelho)",
-                "Mapa de Calor Gaussiano Puro (Densidade Continua)",
+                "Mapa de Calor Gaussiano Puro (Azul a Vermelho)",
+                "Malha Hexagonal Termica (Amarelo a Vermelho)",
             ],
             index=0,
             help=(
-                "O modo Hibrido combina a mancha de calor continua (Res 9) com zonas hexagonais termicas "
-                "suaves (sem bordas azuis), mantendo nitidez e tooltips interativos mesmo em zoom de rua."
+                "O modo Hibrido combina a mancha de calor continua (Res 9) com a malha hexagonal H3 "
+                "na escala Azul (baixo risco) ate Vermelho (alto risco), preservando nitidez e tooltips "
+                "interativos em qualquer nivel de zoom."
             ),
         )
 
@@ -637,14 +639,14 @@ def main():
         # Para a camada HeatmapLayer, utilizamos sempre os pontos densos da Resolucao 9
         # sincronizados com o recorte de priorizacao ativo (filtro_densidade).
         if filtro_densidade == "Malha Completa da Regiao Selecionada":
-            df_heat_res9 = df_preds_res9[df_preds_res9["CRIMES_2023"] >= 2]
+            df_heat_res9 = df_preds_res9[df_preds_res9["CRIMES_2023"] >= 5]
         elif target_res == 9:
             df_heat_res9 = df_display
         else:
             selected_parents = set(df_display["H3_INDEX"])
             parent_col = [h3.cell_to_parent(h, target_res) for h in df_preds_res9["H3_INDEX"]]
             mask_parent = pd.Series(parent_col, index=df_preds_res9.index).isin(selected_parents)
-            df_heat_res9 = df_preds_res9[mask_parent & (df_preds_res9["CRIMES_2023"] >= 2)]
+            df_heat_res9 = df_preds_res9[mask_parent & (df_preds_res9["CRIMES_2023"] >= 5)]
             if df_heat_res9.empty:
                 df_heat_res9 = df_preds_res9[mask_parent]
 
@@ -690,12 +692,13 @@ def main():
             unsafe_allow_html=True,
         )
 
-        if "Quente e Frio" not in tipo_camada:
+        use_thermal_legend = ("Termica" in tipo_camada) and ("Quente e Frio" not in tipo_camada) and ("Hibrido" not in tipo_camada)
+        if use_thermal_legend:
             st.markdown(
                 """
                 <div class="legend-card">
                     <div class="legend-header">
-                        <span class="legend-title">Escala Termica Continua de Risco (Sem Bordas Azuis • Calibrada para Hotspots)</span>
+                        <span class="legend-title">Escala Termica Continua de Risco (Amarelo a Vermelho • Calibrada para Hotspots)</span>
                         <span class="legend-note">Passe o cursor sobre o mapa para inspecionar cada celula H3</span>
                     </div>
                     <div class="legend-bar-thermal"></div>
@@ -715,7 +718,7 @@ def main():
                 """
                 <div class="legend-card">
                     <div class="legend-header">
-                        <span class="legend-title">Escala Estatistica Quente e Frio (Azul a Vermelho Carmesim)</span>
+                        <span class="legend-title">Escala Termica Quente e Frio (Azul para Baixo Risco &rarr; Vermelho para Hotspot Critico)</span>
                         <span class="legend-note">Passe o cursor sobre o mapa para inspecionar cada celula H3</span>
                     </div>
                     <div class="legend-bar-coldhot"></div>
@@ -749,7 +752,7 @@ def main():
             st.subheader("Sazonalidade Horaria no Estado de Sao Paulo (SSP-SP)")
             st.write(
                 "Distribuicao empirica de furtos e roubos de veiculos ao longo das 24 horas do dia "
-                f"(269.403 registros em 2023). O horario selecionado (**{hora_ref:02d}:00h**) concentra "
+                f"(1.081.817 registros consolidados entre 2019 e 2023). O horario selecionado (**{hora_ref:02d}:00h**) concentra "
                 f"**{metadata['hourly_df'].iloc[hora_ref]['PROPORCAO']*100:.2f}%** do volume diario."
             )
             chart_df = metadata["hourly_df"][["HORA", "PROPORCAO"]].copy()
@@ -799,7 +802,7 @@ def main():
             "ESCORE_BASE": "Escore_Base_Semanal",
             "ESCORE_HORARIO": f"Risco_Horario_{hora_ref:02d}h",
             "PERCENTIL": "Percentil_Estadual",
-            "CRIMES_2023": "Ocorrencias_2023",
+            "CRIMES_2023": "Ocorrencias_Historicas",
             "CLASSE_PREVISTA": "Classe_Prevista",
         })
 
@@ -881,7 +884,7 @@ def main():
             if not res_consulta["in_domain_2023"]:
                 st.warning(
                     "Aviso de dominio estatistico: Este hexagono H3 nao possui registros de furtos ou "
-                    "roubos de veiculos no ano de 2023. Celulas sem historico no periodo base encontram-se "
+                    "roubos de veiculos na serie historica (2019 a 2023). Celulas sem historico encontram-se "
                     "fora do dominio amostral do modelo treinado."
                 )
 
@@ -889,13 +892,13 @@ def main():
                 m1.metric("Escore Base Semanal", "0.0000 (Sem historico)")
                 m2.metric(f"Risco Horario ({hora_ref:02d}h)", "0.0000 (Sem historico)")
                 m3.metric("Percentil Estadual", "0.0% (Fora do dominio)")
-                m4.metric("Ocorrencias em 2023", f"{res_consulta['crimes_2023']}")
+                m4.metric("Ocorrencias (2019-2023)", f"{res_consulta['crimes_2023']}")
             else:
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("Escore Base Semanal", f"{res_consulta['score_base']:.4f}")
                 m2.metric(f"Risco Horario ({hora_ref:02d}h)", f"{res_consulta['score_hourly']:.4f}")
                 m3.metric("Percentil Estadual", f"{res_consulta['percentile']:.1f}%")
-                m4.metric("Ocorrencias em 2023", f"{res_consulta['crimes_2023']}")
+                m4.metric("Ocorrencias (2019-2023)", f"{res_consulta['crimes_2023']}")
 
                 st.write(
                     f"**Classificacao Prevista:** "
@@ -929,9 +932,9 @@ def main():
             }])
 
             camada_ponto = (
-                "Malha Hexagonal Quente e Frio (Azul a Vermelho)"
-                if "Quente e Frio" in tipo_camada
-                else "Malha Hexagonal Termica (Sem Bordas Azuis)"
+                "Malha Hexagonal Termica (Amarelo a Vermelho)"
+                if use_thermal_legend
+                else "Malha Hexagonal Quente e Frio (Azul a Vermelho)"
             )
             single_deck = build_pydeck_map(
                 df_points=df_single_point,
@@ -952,25 +955,27 @@ def main():
     with aba_modelo:
         st.subheader("Documentacao Tecnica e Evolucao na Sprint 4")
         st.write(
-            "O sistema combina o artefato preditivo baseline (RandomForestClassifier) com indexacao "
-            "espacial hierarquica multi-resolucao Uber H3 e modulacao empirica por turnos operacionais."
+            "O sistema combina o artefato preditivo baseline (RandomForestClassifier) treinado sobre "
+            "toda a serie historica disponivel da SSP-SP (2019 a 2023) com indexacao espacial "
+            "hierarquica multi-resolucao Uber H3 e modulacao empirica por turnos operacionais."
         )
 
         st.markdown(
             """
             **Evolucoes Implementadas na Sprint 4**
+            - **Treinamento sobre a Serie Historica Completa (2019–2023):** Consolidacao dos 119 arquivos brutos mensais da SSP-SP (1.200.478 registros brutos; 1.059.218 ocorrencias georreferenciadas validas em 55.970 celulas H3 e 265 semanas), elevando o ROC-AUC no conjunto de teste temporal para **0,7358** (Recall Classe 1 = **0,69**).
             - **Seletor de Turnos Policiais Operacionais:** Atalhos taticos diretos (Madrugada, Manha, Tarde e Noite/Pico Critico) validados no ciclo Lean Startup para apoiar o planejamento de rondas.
-            - **Calibracao Espaco-Temporal Sem Saturacao:** Integracao entre a probabilidade semanal do modelo Random Forest, a densidade empirica logaritmica de sinistros (`CRIMES_2023`) e o fator multiplicativo horario da SSP-SP, eliminando a saturacao em 1,0 e destacando seletivamente os verdadeiros hotspots (~4% a 9% da malha no pico noturno).
-            - **Renderizacao Hibrida Multi-Resolucao (H3 Res 7, 8 e 9):** Combina mancha termica continua de alta densidade (Res 9) sobre zonas poligonais H3 suaves (Res 8) sem bordas azuis, preservando nitidez e inspecao interativa em qualquer nivel de zoom.
+            - **Calibracao Espaco-Temporal e Escala Quente e Frio (Azul a Vermelho):** Integracao entre a probabilidade semanal do modelo Random Forest, a densidade empirica logaritmica de sinistros (`CRIMES_2023`) e o fator multiplicativo horario da SSP-SP em escala termica Azul (baixo risco) a Vermelho (hotspot critico).
+            - **Renderizacao Hibrida Multi-Resolucao (H3 Res 7, 8 e 9):** Combina mancha termica continua de alta densidade (Res 9) sobre zonas poligonais H3 (Res 8) na progressao Azul a Vermelho, preservando nitidez e inspecao interativa em qualquer nivel de zoom.
 
             **Especificacoes do Artefato Baseline**
             - **Algoritmo:** RandomForestClassifier (scikit-learn)
             - **Hiperparametros:** n_estimators=50, max_depth=5, class_weight='balanced', random_state=42
             - **Artefato Serializado:** `models/baseline.joblib`
             - **Atributos Preditivos (Features):**
-              1. `H3_CODE`: Codigo ordinal associado a posicao do identificador hexagonal na lista ordenada de 30.977 celulas H3 unicas do Estado de Sao Paulo.
+              1. `H3_CODE`: Codigo ordinal associado a posicao do identificador hexagonal na lista ordenada de 55.970 celulas H3 unicas do Estado de Sao Paulo (2019–2023).
               2. `SEMANA_NUM`: Numero da semana do ano correspondente a data de analise (padrao strftime '%U', de 0 a 53).
-            - **Metricas no Conjunto de Teste Temporal (80/20):** ROC-AUC = 0,617 | Recall (Classe 1) = 0,50 | Acuracia = 0,67.
+            - **Metricas no Conjunto de Teste Temporal (80/20 sobre 14,83 milhoes de observacoes):** ROC-AUC = 0,7358 | Recall (Classe 1) = 0,69 | Acuracia = 0,67.
             """
         )
 

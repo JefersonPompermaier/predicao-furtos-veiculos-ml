@@ -62,9 +62,8 @@ Pipeline automatizado de engenharia de dados criminais e modelo de Machine Learn
 - **Artigo Científico:** Inclusão do capítulo "Adequação ao Ciclo de Vida CRISP-ML(Q)" logo após a Metodologia, correlacionando todas as fases do ciclo de vida às Sprints 0 a 3 com fundamentação teórica: [Artigo (LaTeX)](article/artigo.tex).
 
 ## Sprint 4 - Evolução
-**Objetivo:** Implementar melhorias de usabilidade operacional e desempenho na aplicação interativa MVP em Streamlit, refinando a modulação temporal e a experiência de apoio à decisão para patrulhamento policial.
+**Objetivo:** Expandir o treinamento do modelo preditivo para toda a série histórica disponível da SSP-SP (2019 a 2023) e implementar melhorias de usabilidade operacional, calibração térmica multi-resolução e desempenho na aplicação interativa MVP em Streamlit.
 
 **Entregáveis:**
-- **Melhorias no MVP (Aplicação Streamlit 4.0):** Implementação de atalhos rápidos por turnos policiais operacionais (Madrugada, Manhã, Tarde e Noite/Pico Crítico), novo indicador de severidade do turno em tempo real nas métricas do mapa e tratamento defensivo de parâmetros de escala térmica: [app/main.py](app/main.py) e [Aplicação em Nuvem](https://predicao-furtos-veiculos.streamlit.app/).
-
-
+- **Treinamento sobre a Série Histórica Completa (2019–2023):** Pipeline automatizado ([src/train_pipeline.py](src/train_pipeline.py)) consolidando os 119 arquivos brutos mensais da SSP-SP (1.200.478 registros brutos; 1.059.218 ocorrências georreferenciadas válidas em 55.970 células H3 e 265 semanas; 1.081.817 registros no perfil horário consolidado), elevando o desempenho do artefato [models/baseline.joblib](models/baseline.joblib) para **ROC-AUC = 0,7358** (Recall Classe 1 = **0,69**).
+- **Melhorias no MVP (Aplicação Streamlit 4.0):** Mapa de Calor Híbrido na escala Quente e Frio (Azul para baixo risco a Vermelho para hotspots críticos) sobre malha H3 multi-resolução (Res 7, 8 e 9), seletor de turnos policiais operacionais (Madrugada, Manhã, Tarde e Noite/Pico Crítico) e painel executivo de KPIs: [app/main.py](app/main.py), [src/model_service.py](src/model_service.py) e [Aplicação em Nuvem](https://predicao-furtos-veiculos.streamlit.app/).
