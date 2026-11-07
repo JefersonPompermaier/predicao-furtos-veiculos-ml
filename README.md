@@ -60,3 +60,9 @@ Pipeline automatizado de engenharia de dados criminais e modelo de Machine Learn
 - **Exportação de Relatórios Operacionais:** Funcionalidade de download em CSV com os escores de risco, percentis e contagens de ocorrências por hexágono para planejamento de patrulhamento ostensivo.
 - **Configuração e Repositório Pronto para Deploy:** Dependências consolidadas em [requirements.txt](requirements.txt) e definições de inicialização em [.streamlit/config.toml](.streamlit/config.toml) para implantação no Streamlit Community Cloud.
 - **Artigo Científico:** Inclusão do capítulo "Adequação ao Ciclo de Vida CRISP-ML(Q)" logo após a Metodologia, correlacionando todas as fases do ciclo de vida às Sprints 0 a 3 com fundamentação teórica: [Artigo (LaTeX)](article/artigo.tex).
+
+## Sprint 4 - Evolução
+**Objetivo:** Implementar melhorias de usabilidade operacional e desempenho na aplicação interativa MVP em Streamlit, refinando a modulação temporal e a experiência de apoio à decisão para patrulhamento policial.
+
+**Entregáveis:**
+- **Melhorias no MVP (Aplicação Streamlit 4.0):** Implementação de atalhos rápidos por turnos policiais operacionais (Madrugada, Manhã, Tarde e Noite/Pico Crítico), novo indicador de severidade do turno em tempo real nas métricas do mapa e tratamento defensivo de parâmetros de escala térmica: [app/main.py](app/main.py) e [Aplicação em Nuvem](https://predicao-furtos-veiculos.streamlit.app/).
