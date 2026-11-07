@@ -97,10 +97,11 @@ def build_pydeck_map(
     tipo_camada: str,
     is_3d: bool,
     map_theme: str = "Claro",
+    raio_calor: int = 65,
 ):
     layers = []
 
-    if tipo_camada in ("Malha Hexagonal H3 (Quente e Frio)", "Camadas Combinadas (Hexagonos + Calor)"):
+    if "Hexagonal" in tipo_camada or "Combinadas" in tipo_camada:
         h3_layer = pdk.Layer(
             "H3HexagonLayer",
             data=df_points,
@@ -116,23 +117,23 @@ def build_pydeck_map(
         )
         layers.append(h3_layer)
 
-    if tipo_camada in ("Mapa de Calor Continuo (Densidade Quente/Frio)", "Camadas Combinadas (Hexagonos + Calor)"):
+    if "Calor" in tipo_camada:
         heatmap_colors = [
-            [30, 60, 180, 140],
-            [0, 150, 255, 180],
-            [0, 220, 200, 200],
-            [250, 210, 0, 220],
-            [255, 120, 0, 230],
-            [220, 20, 20, 240],
+            [255, 255, 178, 0],
+            [254, 217, 118, 120],
+            [254, 178, 76, 170],
+            [253, 141, 60, 210],
+            [240, 59, 32, 240],
+            [189, 0, 38, 255],
         ]
         heat_layer = pdk.Layer(
             "HeatmapLayer",
             data=df_points,
             get_position="[LONGITUDE, LATITUDE]",
             get_weight="ELEVACAO",
-            radius_pixels=45,
+            radius_pixels=raio_calor,
             intensity=1.0,
-            threshold=0.18,
+            threshold=0.03,
             color_range=heatmap_colors,
             pickable=True,
         )
@@ -291,15 +292,26 @@ def main():
             score_min = st.slider("Escore minimo", 0.30, 0.90, 0.55, 0.05)
 
         tipo_camada = st.radio(
-            "Estilo da visualizacao termica",
+            "Estilo da visualizacao",
             options=[
+                "Mapa de Calor Continuo (Densidade Termica)",
                 "Malha Hexagonal H3 (Quente e Frio)",
-                "Mapa de Calor Continuo (Densidade Quente/Frio)",
                 "Camadas Combinadas (Hexagonos + Calor)",
             ],
             index=0,
-            help="Renderizacao em celulas hexagonais H3 poligonais ou mapa de calor continuo suave.",
+            help="Renderizacao em mapa de calor termico continuo suave ou celulas hexagonais H3.",
         )
+
+        raio_calor = 65
+        if "Calor" in tipo_camada:
+            raio_calor = st.slider(
+                "Raio de Difusao do Calor (pixels)",
+                min_value=30,
+                max_value=120,
+                value=65,
+                step=5,
+                help="Aumente para fundir os pontos em manchas termicas suaves e continuas ao aproximar o zoom.",
+            )
 
         mapa_3d = st.checkbox("Visualizacao 3D (Elevacao por risco)", value=False)
 
@@ -321,12 +333,19 @@ def main():
 
     with aba_mapa:
         st.subheader("Mapa Geoespacial de Risco Criminal - Estado de Sao Paulo")
-        st.write(
-            f"Visualizacao da malha de risco criminal dividida em celulas Uber H3 (resolucao {target_res}). "
-            "A paleta termica quente e frio mapeia os indices estatisticos modulados pelo horario: "
-            "tons azuis indicam menor criticidade relativa, tons amarelos representam risco intermediario "
-            "e tons vermelhos destacam as zonas de concentracao de furtos e roubos de veiculos."
-        )
+        if "Calor" in tipo_camada:
+            st.write(
+                f"Visualizacao em mapa de calor continuo suave (resolucao H3 {target_res}). "
+                "A densidade termica destaca a concentracao espacial de furtos e roubos de veiculos "
+                "modulados pelo horario operacional, com fusao organica e gradiente termico sem bordas azuis."
+            )
+        else:
+            st.write(
+                f"Visualizacao da malha de risco criminal dividida em celulas Uber H3 (resolucao {target_res}). "
+                "A paleta termica quente e frio mapeia os indices estatisticos modulados pelo horario: "
+                "tons azuis indicam menor criticidade relativa, tons amarelos representam risco intermediario "
+                "e tons vermelhos destacam as zonas de concentracao de furtos e roubos de veiculos."
+            )
 
         df_preds = predict_all_hexagons(
             model=model,
@@ -363,21 +382,37 @@ def main():
         c4.metric("Fator Temporal", f"{fator_hora:.2f}x")
         c5.metric("Nivel do Turno", severidade_turno.split(" ")[0])
 
-        st.markdown(
-            """
-            <div style="display: flex; align-items: center; justify-content: space-between;
-                        padding: 8px 16px; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 12px;
-                        border: 1px solid #cbd5e1;">
-                <span style="font-weight: 600; color: #1e293b;">Escala Termica Quente e Frio:</span>
-                <span style="color: #1e3a8a; font-weight: 500;">Azul Escuro (Risco Baixo)</span>
-                <span style="color: #0284c7; font-weight: 500;">Ciano (Risco Moderado-Baixo)</span>
-                <span style="color: #ca8a04; font-weight: 500;">Amarelo (Risco Medio)</span>
-                <span style="color: #ea580c; font-weight: 500;">Laranja (Risco Moderado-Alto)</span>
-                <span style="color: #b91c1c; font-weight: 500;">Vermelho (Risco Elevado)</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        if "Calor" in tipo_camada and "Hexagonal" not in tipo_camada:
+            st.markdown(
+                """
+                <div style="display: flex; align-items: center; justify-content: space-between;
+                            padding: 8px 16px; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 12px;
+                            border: 1px solid #cbd5e1;">
+                    <span style="font-weight: 600; color: #1e293b;">Gradiente Termico de Calor:</span>
+                    <span style="color: #64748b; font-weight: 500;">Transparente (Dispersao Nula)</span>
+                    <span style="color: #ca8a04; font-weight: 500;">Amarelo Suave (Incidencia Baixa/Media)</span>
+                    <span style="color: #ea580c; font-weight: 500;">Laranja (Risco Elevado)</span>
+                    <span style="color: #b91c1c; font-weight: 500;">Vermelho / Carmesim (Hotspot Critico)</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                """
+                <div style="display: flex; align-items: center; justify-content: space-between;
+                            padding: 8px 16px; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 12px;
+                            border: 1px solid #cbd5e1;">
+                    <span style="font-weight: 600; color: #1e293b;">Escala Termica Quente e Frio:</span>
+                    <span style="color: #1e3a8a; font-weight: 500;">Azul Escuro (Risco Baixo)</span>
+                    <span style="color: #0284c7; font-weight: 500;">Ciano (Risco Moderado-Baixo)</span>
+                    <span style="color: #ca8a04; font-weight: 500;">Amarelo (Risco Medio)</span>
+                    <span style="color: #ea580c; font-weight: 500;">Laranja (Risco Moderado-Alto)</span>
+                    <span style="color: #b91c1c; font-weight: 500;">Vermelho (Risco Elevado)</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
         deck = build_pydeck_map(
             df_points=df_display,
@@ -387,6 +422,7 @@ def main():
             tipo_camada=tipo_camada,
             is_3d=mapa_3d,
             map_theme=map_theme,
+            raio_calor=raio_calor,
         )
         st.pydeck_chart(deck, use_container_width=True)
 
