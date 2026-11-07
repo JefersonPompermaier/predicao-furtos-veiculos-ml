@@ -189,6 +189,52 @@ def predict_all_hexagons(
     return df_result
 
 
+def aggregate_h3_dataframe(df_preds: pd.DataFrame, target_res: int = 8) -> pd.DataFrame:
+    """
+    Agrega as estimativas da resolucao 9 para resolucoes menores (8 ou 7),
+    reduzindo a granularidade espacial para melhorar a nitidez e visualizacao em zoom.
+    """
+    if target_res >= 9 or df_preds.empty:
+        return df_preds.copy()
+
+    df_temp = df_preds.copy()
+    df_temp["PARENT_H3"] = [h3.cell_to_parent(h, target_res) for h in df_temp["H3_INDEX"]]
+
+    agg = df_temp.groupby("PARENT_H3").agg({
+        "ESCORE_BASE": "mean",
+        "ESCORE_HORARIO": "mean",
+        "CRIMES_2023": "sum",
+        "FATOR_HORARIO": "first",
+        "HORA_SELECIONADA": "first",
+    }).reset_index().rename(columns={"PARENT_H3": "H3_INDEX"})
+
+    coords = [h3.cell_to_latlng(h) for h in agg["H3_INDEX"]]
+    agg["LATITUDE"] = [c[0] for c in coords]
+    agg["LONGITUDE"] = [c[1] for c in coords]
+
+    ranks = agg["ESCORE_HORARIO"].rank(pct=True).values
+    agg["PERCENTIL"] = np.round(ranks * 100.0, 2)
+    agg["CLASSE_PREVISTA"] = (agg["ESCORE_BASE"] >= 0.50).astype(int)
+
+    min_s = agg["ESCORE_HORARIO"].min()
+    max_s = agg["ESCORE_HORARIO"].max()
+
+    colors = [get_heat_color(s, min_s, max_s) for s in agg["ESCORE_HORARIO"]]
+    colors_arr = np.array(colors, dtype=np.int32)
+
+    elevacao = ((agg["ESCORE_HORARIO"] - min_s) / (max_s - min_s + 1e-9)) ** 3
+    elevacao = elevacao * 5000.0
+
+    agg["COR_R"] = colors_arr[:, 0]
+    agg["COR_G"] = colors_arr[:, 1]
+    agg["COR_B"] = colors_arr[:, 2]
+    agg["COR_A"] = colors_arr[:, 3]
+    agg["ELEVACAO"] = np.round(elevacao, 1)
+
+    return agg
+
+
+
 def query_location(
     model: Any,
     metadata: Dict[str, Any],
