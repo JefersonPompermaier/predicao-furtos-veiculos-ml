@@ -25,10 +25,10 @@ SP_REGIONS = {
 }
 
 DEFAULT_HOURLY_PROFILE = {
-    0: 0.7792, 1: 0.7289, 2: 0.7019, 3: 0.6542, 4: 0.5374, 5: 0.6335,
-    6: 0.6947, 7: 0.8383, 8: 0.7271, 9: 0.9378, 10: 1.0846, 11: 1.0507,
-    12: 1.0059, 13: 0.9612, 14: 1.0303, 15: 1.0287, 16: 1.0112, 17: 0.9877,
-    18: 1.1137, 19: 1.4930, 20: 1.7589, 21: 1.6814, 22: 1.4188, 23: 1.1409,
+    0: 0.7627, 1: 0.6877, 2: 0.6516, 3: 0.6308, 4: 0.5523, 5: 0.6302,
+    6: 0.7195, 7: 0.8013, 8: 0.8204, 9: 0.9734, 10: 1.1389, 11: 1.1113,
+    12: 1.0647, 13: 0.9692, 14: 1.0006, 15: 1.0142, 16: 0.9788, 17: 0.9837,
+    18: 1.1040, 19: 1.5157, 20: 1.7544, 21: 1.6381, 22: 1.4037, 23: 1.0930,
 }
 
 
@@ -110,7 +110,7 @@ def load_hourly_profile_df(hourly_path: str) -> pd.DataFrame:
     for h, factor in DEFAULT_HOURLY_PROFILE.items():
         data.append({
             "HORA": h,
-            "QTD_OCORRENCIAS": int(factor * 10000),
+            "QTD_OCORRENCIAS": int(factor * 45000),
             "PROPORCAO": (factor / 24.0),
             "FATOR_HORARIO": factor,
         })
@@ -118,9 +118,9 @@ def load_hourly_profile_df(hourly_path: str) -> pd.DataFrame:
 
 
 def _compute_crime_components(crimes_arr: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    max_crimes = max(int(crimes_arr.max()), 1)
-    c_log = (np.log1p(crimes_arr) / np.log1p(max_crimes)) ** 1.20
-    c_pct = (pd.Series(crimes_arr).rank(pct=True).values) ** 1.35
+    ref_crimes = min(max(float(crimes_arr.max()), 1.0), 750.0)
+    c_log = (np.clip(np.log1p(crimes_arr) / np.log1p(ref_crimes), 0.0, 1.0)) ** 1.32
+    c_pct = (pd.Series(crimes_arr).rank(pct=True).values) ** 2.70
     return c_log, c_pct
 
 
@@ -133,10 +133,9 @@ def build_metadata(panel: pd.DataFrame, hourly_df: Optional[pd.DataFrame] = None
     lats = np.array([c[0] for c in coords], dtype=np.float64)
     lons = np.array([c[1] for c in coords], dtype=np.float64)
 
-    is_2023 = panel["ANO_SEMANA"].astype(str).str.startswith("2023")
-    panel_2023 = panel[is_2023]
-    crimes_2023_series = panel_2023.groupby("H3_INDEX")["QTD_CRIMES"].sum()
-    crimes_2023_map = crimes_2023_series.to_dict()
+    # Utiliza todo o historico disponivel no painel (2019 a 2023), nao apenas 2023
+    crimes_total_series = panel.groupby("H3_INDEX")["QTD_CRIMES"].sum()
+    crimes_2023_map = crimes_total_series.to_dict()
     known_2023_set = set(crimes_2023_map.keys())
 
     crimes_2023_arr = np.array([crimes_2023_map.get(h, 0) for h in unique_hexagons], dtype=np.int32)
@@ -187,10 +186,10 @@ def predict_all_hexagons(
     else:
         c_log, c_pct = _compute_crime_components(crimes_arr)
 
-    spatial_score = 0.30 * scores_base + 0.45 * c_log + 0.25 * c_pct
+    spatial_score = 0.22 * scores_base + 0.58 * c_log + 0.20 * c_pct
 
     hour_factor = metadata["hourly_factors"].get(hour, 1.0)
-    hour_mult = 0.65 + 0.45 * (hour_factor / 1.7589)
+    hour_mult = 0.72 + 0.38 * (hour_factor / 1.7544)
     scores_hourly = np.clip(spatial_score * hour_mult, 0.0, 1.0)
 
     ranks = pd.Series(scores_hourly).rank(pct=True).values
@@ -265,14 +264,14 @@ def aggregate_h3_dataframe(df_preds: pd.DataFrame, target_res: int = 8) -> pd.Da
     agg["LONGITUDE"] = [c[1] for c in coords]
 
     hour_factor = float(agg["FATOR_HORARIO"].iloc[0])
-    hour_mult = 0.65 + 0.45 * (hour_factor / 1.7589)
+    hour_mult = 0.72 + 0.38 * (hour_factor / 1.7544)
 
     # Compensacao de encolhimento de variancia (Teorema Central do Limite) ao agrupar sub-celulas
-    pivot = 0.56 * (hour_mult / 1.10)
-    clt_stretch = 1.0 + 0.30 * np.log1p(agg["N_ACTIVE"].values - 1)
+    pivot = 0.65 * (hour_mult / 1.10)
+    clt_stretch = 1.0 + 0.14 * np.log1p(agg["N_ACTIVE"].values - 1)
     sh_stretched = pivot + (agg["ESCORE_HORARIO_MEAN"].values - pivot) * clt_stretch
     scores_hourly = np.clip(
-        0.85 * sh_stretched + 0.15 * agg["ESCORE_HORARIO_MAX"].values,
+        0.84 * sh_stretched + 0.16 * agg["ESCORE_HORARIO_MAX"].values,
         0.02,
         1.0,
     )
@@ -294,8 +293,8 @@ def aggregate_h3_dataframe(df_preds: pd.DataFrame, target_res: int = 8) -> pd.Da
     agg["COR_TERM_B"] = np.interp(scores_hourly, XP_THERM, B_THERM).astype(np.int32)
     agg["COR_TERM_A"] = np.interp(scores_hourly, XP_THERM, A_THERM).astype(np.int32)
 
-    max_mean_crimes = max(float(agg["CRIMES_MEAN"].max()), 1.0)
-    c_log_eff = (np.log1p(agg["CRIMES_MEAN"].values) / np.log1p(max_mean_crimes)) ** 1.20
+    ref_mean_crimes = min(max(float(agg["CRIMES_MEAN"].max()), 1.0), 750.0)
+    c_log_eff = (np.clip(np.log1p(agg["CRIMES_MEAN"].values) / np.log1p(ref_mean_crimes), 0.0, 1.0)) ** 1.32
     elevacao = (scores_hourly ** 4.0) * (0.15 + 0.85 * (c_log_eff ** 1.5)) * 5000.0
     agg["ELEVACAO"] = np.round(elevacao, 1)
 
@@ -342,10 +341,10 @@ def query_location(
         else:
             c_log_all, c_pct_all = _compute_crime_components(crimes_arr)
 
-        spatial_all = 0.30 * all_scores + 0.45 * c_log_all + 0.25 * c_pct_all
+        spatial_all = 0.22 * all_scores + 0.58 * c_log_all + 0.20 * c_pct_all
         spatial_single = float(spatial_all[h3_code])
 
-        hour_mult = 0.65 + 0.45 * (hour_factor / 1.7589)
+        hour_mult = 0.72 + 0.38 * (hour_factor / 1.7544)
         all_scores_hourly = np.clip(spatial_all * hour_mult, 0.0, 1.0)
         score_hourly = float(all_scores_hourly[h3_code])
 
@@ -363,7 +362,7 @@ def query_location(
     hourly_curve = []
     for h in range(24):
         f = metadata["hourly_factors"].get(h, 1.0)
-        h_mult = 0.65 + 0.45 * (f / 1.7589)
+        h_mult = 0.72 + 0.38 * (f / 1.7544)
         escore_aj = float(np.clip(spatial_single * h_mult, 0.0, 1.0)) if in_domain_2023 else 0.0
         hourly_curve.append({
             "HORA": h,

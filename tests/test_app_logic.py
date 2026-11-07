@@ -42,12 +42,12 @@ class TestAppLogic(unittest.TestCase):
     def test_extreme_weeks(self):
         # Week 0
         df_w0 = predict_all_hexagons(self.model, self.metadata, week_num=0, hour=12)
-        self.assertEqual(len(df_w0), 30977)
+        self.assertEqual(len(df_w0), 55970)
         self.assertTrue((df_w0["ESCORE_BASE"] >= 0.0).all())
 
         # Week 53
         df_w53 = predict_all_hexagons(self.model, self.metadata, week_num=53, hour=12)
-        self.assertEqual(len(df_w53), 30977)
+        self.assertEqual(len(df_w53), 55970)
         self.assertTrue((df_w53["ESCORE_BASE"] >= 0.0).all())
 
     def test_csv_export_format(self):
@@ -78,20 +78,43 @@ class TestAppLogic(unittest.TestCase):
         df_res8 = aggregate_h3_dataframe(df_res9, target_res=8)
         df_res8["NIVEL_RISCO"] = classify_risk_tier(df_res8["ESCORE_HORARIO"])
 
-        # Hybrid 2D should have 2 layers (HeatmapLayer + H3HexagonLayer with reduced opacity)
+        # Hybrid 2D should have 2 layers (HeatmapLayer + H3HexagonLayer with Red-to-Blue fill color)
         deck_hyb_2d = build_pydeck_map(
             df_points=df_res8,
             center_lat=-23.55,
             center_lon=-46.63,
             zoom=10.5,
-            tipo_camada="Mapa de Calor Hibrido (Mancha Termica + Zonas H3)",
+            tipo_camada="Mapa de Calor Hibrido (Azul a Vermelho + Zonas H3)",
             is_3d=False,
             df_heat_points=df_res9,
         )
         self.assertEqual(len(deck_hyb_2d.layers), 2)
         self.assertEqual(deck_hyb_2d.layers[0].type, "HeatmapLayer")
         self.assertEqual(deck_hyb_2d.layers[1].type, "H3HexagonLayer")
-        self.assertAlmostEqual(deck_hyb_2d.layers[1].opacity, 0.65)
+        self.assertAlmostEqual(deck_hyb_2d.layers[1].opacity, 0.72)
+        self.assertIn("[COR_R, COR_G, COR_B, COR_A]", str(deck_hyb_2d.layers[1].get_fill_color))
+        # Outer threshold stop must have alpha == 0 so isolated Gaussian kernels never draw step-function blue rings
+        hyb_colors = deck_hyb_2d.layers[0].color_range
+        self.assertEqual(hyb_colors[0][3], 0)
+        self.assertGreater(hyb_colors[0][2], hyb_colors[0][0])  # Low stop is Blue
+        self.assertGreater(hyb_colors[-1][0], hyb_colors[-1][2])  # High stop is Red
+
+        # Pure Gaussian Heatmap mode should also start at alpha == 0 and progress from Blue to Red
+        deck_gauss = build_pydeck_map(
+            df_points=df_res8,
+            center_lat=-23.55,
+            center_lon=-46.63,
+            zoom=10.5,
+            tipo_camada="Mapa de Calor Gaussiano Puro (Azul a Vermelho)",
+            is_3d=False,
+            df_heat_points=df_res9,
+        )
+        self.assertEqual(len(deck_gauss.layers), 1)
+        self.assertEqual(deck_gauss.layers[0].type, "HeatmapLayer")
+        gauss_colors = deck_gauss.layers[0].color_range
+        self.assertEqual(gauss_colors[0][3], 0)
+        self.assertGreater(gauss_colors[1][2], gauss_colors[1][0])  # Blue low density
+        self.assertGreater(gauss_colors[-1][0], gauss_colors[-1][2])  # Red high density
 
         # Hybrid 3D should suppress 2D screen-space HeatmapLayer to avoid floating 2D blur over 3D columns
         deck_hyb_3d = build_pydeck_map(
@@ -99,7 +122,7 @@ class TestAppLogic(unittest.TestCase):
             center_lat=-23.55,
             center_lon=-46.63,
             zoom=10.5,
-            tipo_camada="Mapa de Calor Hibrido (Mancha Termica + Zonas H3)",
+            tipo_camada="Mapa de Calor Hibrido (Azul a Vermelho + Zonas H3)",
             is_3d=True,
             df_heat_points=df_res9,
         )

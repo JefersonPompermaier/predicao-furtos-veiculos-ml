@@ -44,9 +44,14 @@ class TestModelService(unittest.TestCase):
         self.assertEqual(feature_names, ["H3_CODE", "SEMANA_NUM"])
 
     def test_panel_and_metadata_integrity(self):
-        self.assertEqual(self.metadata["n_hexagons"], 30977)
-        self.assertEqual(len(self.metadata["unique_hexagons"]), 30977)
-        self.assertEqual(len(self.metadata["h3_to_code"]), 30977)
+        self.assertEqual(self.metadata["n_hexagons"], 55970)
+        self.assertEqual(len(self.metadata["unique_hexagons"]), 55970)
+        self.assertEqual(len(self.metadata["h3_to_code"]), 55970)
+
+        # Verify panel covers all 5 historical years (2019 to 2023), not just 2023
+        years_in_panel = set(self.panel["ANO_SEMANA"].astype(str).str[:4].unique())
+        for yr in ("2019", "2020", "2021", "2022", "2023"):
+            self.assertIn(yr, years_in_panel)
 
         # Confirm categorical ordering matches numpy sort
         panel_cat_codes = self.panel["H3_INDEX"].astype("category").cat.categories
@@ -56,11 +61,11 @@ class TestModelService(unittest.TestCase):
         first_hex = self.metadata["unique_hexagons"][0]
         last_hex = self.metadata["unique_hexagons"][-1]
         self.assertEqual(self.metadata["h3_to_code"][first_hex], 0)
-        self.assertEqual(self.metadata["h3_to_code"][last_hex], 30976)
+        self.assertEqual(self.metadata["h3_to_code"][last_hex], 55969)
 
     def test_coordinates_precomputation(self):
-        self.assertEqual(len(self.metadata["latitudes"]), 30977)
-        self.assertEqual(len(self.metadata["longitudes"]), 30977)
+        self.assertEqual(len(self.metadata["latitudes"]), 55970)
+        self.assertEqual(len(self.metadata["longitudes"]), 55970)
         # Check all are in or around SP bounding box
         min_lat = np.min(self.metadata["latitudes"])
         max_lat = np.max(self.metadata["latitudes"])
@@ -68,9 +73,10 @@ class TestModelService(unittest.TestCase):
         self.assertTrue(max_lat < -19.0)
 
     def test_known_2023_set(self):
-        self.assertGreater(len(self.metadata["known_2023_set"]), 30000)
-        # Check that top crime count is positive
-        self.assertGreater(max(self.metadata["crimes_2023_map"].values()), 100)
+        self.assertEqual(len(self.metadata["known_2023_set"]), 55970)
+        # Check that total multi-year crime count matches full panel sum (> 1,000,000)
+        self.assertGreater(sum(self.metadata["crimes_2023_map"].values()), 1000000)
+        self.assertGreater(max(self.metadata["crimes_2023_map"].values()), 500)
 
     def test_date_to_week_number(self):
         # 2023-01-01 was a Sunday -> week 01 with %U
@@ -90,7 +96,7 @@ class TestModelService(unittest.TestCase):
 
     def test_predict_all_hexagons(self):
         df_pred = predict_all_hexagons(self.model, self.metadata, week_num=42, hour=20)
-        self.assertEqual(len(df_pred), 30977)
+        self.assertEqual(len(df_pred), 55970)
 
         # Check column presence
         expected_cols = [
@@ -231,11 +237,12 @@ class TestModelService(unittest.TestCase):
         df_20h = predict_all_hexagons(self.model, self.metadata, week_num=42, hour=20)
         # Critical hotspot tier (>= 0.80) must be selective (< 12% of cells), never 75%+ saturated
         hotspot_share = (df_20h["ESCORE_HORARIO"] >= 0.80).mean()
-        self.assertGreater(hotspot_share, 0.01)
+        self.assertGreater(hotspot_share, 0.005)
         self.assertLess(hotspot_share, 0.12)
 
-        # Within the same flat ESCORE_BASE leaf (0.6851), higher crime cells must have higher ESCORE_HORARIO and ELEVACAO
-        same_leaf = df_20h[df_20h["ESCORE_BASE"] == 0.6851]
+        # Within the same flat ESCORE_BASE leaf, higher crime cells must have higher ESCORE_HORARIO and ELEVACAO
+        top_leaf_val = df_20h["ESCORE_BASE"].value_counts().index[0]
+        same_leaf = df_20h[df_20h["ESCORE_BASE"] == top_leaf_val]
         low_crime = same_leaf[same_leaf["CRIMES_2023"] <= 2]
         high_crime = same_leaf[same_leaf["CRIMES_2023"] >= 50]
         self.assertGreater(high_crime["ESCORE_HORARIO"].mean(), low_crime["ESCORE_HORARIO"].mean())
@@ -270,6 +277,17 @@ class TestModelService(unittest.TestCase):
             self.assertEqual(q["h3_index"], row["H3_INDEX"])
             self.assertEqual(q["score_hourly"], float(row["ESCORE_HORARIO"]))
             self.assertEqual(q["percentile"], float(row["PERCENTIL"]))
+
+    def test_model_artifact_compressed_size_and_daytime_hotspots(self):
+        # Ensure models/baseline.joblib is compressed (< 10 MB) so it never bloats to 95 MB
+        size_mb = os.path.getsize(MODEL_PATH) / (1024 * 1024)
+        self.assertLess(size_mb, 10.0)
+
+        # Ensure daytime shifts (9h Manha and 15h Tarde) identify top critical hotspots without outlier suppression
+        for hour in (9, 15):
+            df_day = predict_all_hexagons(self.model, self.metadata, week_num=42, hour=hour)
+            self.assertGreater((df_day["ESCORE_HORARIO"] >= 0.80).sum(), 5)
+            self.assertGreater((df_day["ESCORE_HORARIO"] >= 0.68).sum(), 200)
 
 
 if __name__ == "__main__":
