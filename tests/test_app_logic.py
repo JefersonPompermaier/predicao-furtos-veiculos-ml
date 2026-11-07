@@ -2,8 +2,9 @@ import unittest
 import pandas as pd
 import numpy as np
 
-from app.main import get_periodo_do_dia
+from app.main import build_pydeck_map, classify_risk_tier, get_periodo_do_dia
 from src.model_service import (
+    aggregate_h3_dataframe,
     load_model,
     load_hourly_profile_df,
     build_metadata,
@@ -70,6 +71,40 @@ class TestAppLogic(unittest.TestCase):
         self.assertIsNone(res["h3_code"])
         self.assertEqual(res["crimes_2023"], 0)
         self.assertGreaterEqual(res["score_base"], 0.0)
+
+    def test_build_pydeck_map_modes(self):
+        df_res9 = predict_all_hexagons(self.model, self.metadata, week_num=42, hour=20).head(200).copy()
+        df_res9["NIVEL_RISCO"] = classify_risk_tier(df_res9["ESCORE_HORARIO"])
+        df_res8 = aggregate_h3_dataframe(df_res9, target_res=8)
+        df_res8["NIVEL_RISCO"] = classify_risk_tier(df_res8["ESCORE_HORARIO"])
+
+        # Hybrid 2D should have 2 layers (HeatmapLayer + H3HexagonLayer with reduced opacity)
+        deck_hyb_2d = build_pydeck_map(
+            df_points=df_res8,
+            center_lat=-23.55,
+            center_lon=-46.63,
+            zoom=10.5,
+            tipo_camada="Mapa de Calor Hibrido (Mancha Termica + Zonas H3)",
+            is_3d=False,
+            df_heat_points=df_res9,
+        )
+        self.assertEqual(len(deck_hyb_2d.layers), 2)
+        self.assertEqual(deck_hyb_2d.layers[0].type, "HeatmapLayer")
+        self.assertEqual(deck_hyb_2d.layers[1].type, "H3HexagonLayer")
+        self.assertAlmostEqual(deck_hyb_2d.layers[1].opacity, 0.65)
+
+        # Hybrid 3D should suppress 2D screen-space HeatmapLayer to avoid floating 2D blur over 3D columns
+        deck_hyb_3d = build_pydeck_map(
+            df_points=df_res8,
+            center_lat=-23.55,
+            center_lon=-46.63,
+            zoom=10.5,
+            tipo_camada="Mapa de Calor Hibrido (Mancha Termica + Zonas H3)",
+            is_3d=True,
+            df_heat_points=df_res9,
+        )
+        self.assertEqual(len(deck_hyb_3d.layers), 1)
+        self.assertEqual(deck_hyb_3d.layers[0].type, "H3HexagonLayer")
 
 
 if __name__ == "__main__":

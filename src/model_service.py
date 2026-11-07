@@ -57,22 +57,43 @@ def date_to_week_number(date_val: Any) -> int:
     return int(date_val.strftime("%U"))
 
 
+XP_COLD_HOT = np.array([0.0, 0.38, 0.56, 0.72, 0.84, 1.0])
+R_COLD_HOT = np.array([30, 14, 234, 249, 220, 185])
+G_COLD_HOT = np.array([64, 165, 179, 115, 38, 28])
+B_COLD_HOT = np.array([175, 233, 8, 22, 38, 28])
+A_COLD_HOT = np.array([70, 120, 165, 205, 235, 250])
+
+XP_THERM = np.array([0.0, 0.36, 0.54, 0.68, 0.82, 1.0])
+R_THERM = np.array([254, 254, 251, 249, 225, 175])
+G_THERM = np.array([249, 232, 185, 115, 42, 22])
+B_THERM = np.array([195, 115, 36, 22, 35, 25])
+A_THERM = np.array([18, 60, 112, 158, 198, 228])
+
+
 def get_heat_color(val: float, min_val: float = 0.0, max_val: float = 1.0, alpha: int = 190) -> List[int]:
     if max_val <= min_val:
         v = 0.5
     else:
         v = max(0.0, min(1.0, (val - min_val) / (max_val - min_val)))
-    
-    v = v ** 3  # Transformacao exponencial para destacar picos
-    
-    if v < 0.25:
-        return [30, 60, 180, 50] # Azul quase transparente
-    elif v < 0.50:
-        return [0, 150, 255, 120] # Ciano
-    elif v < 0.75:
-        return [250, 210, 0, 180] # Amarelo/Laranja
+
+    r = int(np.interp(v, XP_COLD_HOT, R_COLD_HOT))
+    g = int(np.interp(v, XP_COLD_HOT, G_COLD_HOT))
+    b = int(np.interp(v, XP_COLD_HOT, B_COLD_HOT))
+    a = int(np.interp(v, XP_COLD_HOT, A_COLD_HOT))
+    return [r, g, b, a]
+
+
+def get_thermal_color(val: float, min_val: float = 0.0, max_val: float = 1.0) -> List[int]:
+    if max_val <= min_val:
+        v = 0.5
     else:
-        return [220, 20, 20, 240] # Vermelho forte
+        v = max(0.0, min(1.0, (val - min_val) / (max_val - min_val)))
+
+    r = int(np.interp(v, XP_THERM, R_THERM))
+    g = int(np.interp(v, XP_THERM, G_THERM))
+    b = int(np.interp(v, XP_THERM, B_THERM))
+    a = int(np.interp(v, XP_THERM, A_THERM))
+    return [r, g, b, a]
 
 
 def load_model(model_path: str):
@@ -96,6 +117,13 @@ def load_hourly_profile_df(hourly_path: str) -> pd.DataFrame:
     return pd.DataFrame(data)
 
 
+def _compute_crime_components(crimes_arr: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    max_crimes = max(int(crimes_arr.max()), 1)
+    c_log = (np.log1p(crimes_arr) / np.log1p(max_crimes)) ** 1.20
+    c_pct = (pd.Series(crimes_arr).rank(pct=True).values) ** 1.35
+    return c_log, c_pct
+
+
 def build_metadata(panel: pd.DataFrame, hourly_df: Optional[pd.DataFrame] = None) -> Dict[str, Any]:
     unique_hexagons = np.sort(panel["H3_INDEX"].unique())
     n_hex = len(unique_hexagons)
@@ -112,6 +140,7 @@ def build_metadata(panel: pd.DataFrame, hourly_df: Optional[pd.DataFrame] = None
     known_2023_set = set(crimes_2023_map.keys())
 
     crimes_2023_arr = np.array([crimes_2023_map.get(h, 0) for h in unique_hexagons], dtype=np.int32)
+    crimes_c_log, crimes_c_pct = _compute_crime_components(crimes_2023_arr)
 
     hourly_factor_map = dict(DEFAULT_HOURLY_PROFILE)
     if hourly_df is not None and not hourly_df.empty:
@@ -126,6 +155,8 @@ def build_metadata(panel: pd.DataFrame, hourly_df: Optional[pd.DataFrame] = None
         "longitudes": lons,
         "crimes_2023_map": crimes_2023_map,
         "crimes_2023_array": crimes_2023_arr,
+        "crimes_c_log": crimes_c_log,
+        "crimes_c_pct": crimes_c_pct,
         "known_2023_set": known_2023_set,
         "hourly_factors": hourly_factor_map,
         "hourly_df": hourly_df if hourly_df is not None else load_hourly_profile_df(""),
@@ -149,23 +180,36 @@ def predict_all_hexagons(
         })
         scores_base = model.predict_proba(X)[:, 1]
 
-    ranks = pd.Series(scores_base).rank(pct=True).values
-    percentiles = np.round(ranks * 100.0, 2)
+    crimes_arr = metadata["crimes_2023_array"]
+    if "crimes_c_log" in metadata and "crimes_c_pct" in metadata:
+        c_log = metadata["crimes_c_log"]
+        c_pct = metadata["crimes_c_pct"]
+    else:
+        c_log, c_pct = _compute_crime_components(crimes_arr)
+
+    spatial_score = 0.30 * scores_base + 0.45 * c_log + 0.25 * c_pct
 
     hour_factor = metadata["hourly_factors"].get(hour, 1.0)
-    scores_hourly = np.clip(scores_base * hour_factor, 0.0, 1.0)
+    hour_mult = 0.65 + 0.45 * (hour_factor / 1.7589)
+    scores_hourly = np.clip(spatial_score * hour_mult, 0.0, 1.0)
+
+    ranks = pd.Series(scores_hourly).rank(pct=True).values
+    percentiles = np.round(ranks * 100.0, 2)
 
     classes_previstas = (scores_base >= 0.50).astype(int)
 
-    min_s = scores_hourly.min()
-    max_s = scores_hourly.max()
+    cor_r = np.interp(scores_hourly, XP_COLD_HOT, R_COLD_HOT).astype(np.int32)
+    cor_g = np.interp(scores_hourly, XP_COLD_HOT, G_COLD_HOT).astype(np.int32)
+    cor_b = np.interp(scores_hourly, XP_COLD_HOT, B_COLD_HOT).astype(np.int32)
+    cor_a = np.interp(scores_hourly, XP_COLD_HOT, A_COLD_HOT).astype(np.int32)
 
-    colors = [get_heat_color(s, min_s, max_s) for s in scores_hourly]
-    colors_arr = np.array(colors, dtype=np.int32)
+    therm_r = np.interp(scores_hourly, XP_THERM, R_THERM).astype(np.int32)
+    therm_g = np.interp(scores_hourly, XP_THERM, G_THERM).astype(np.int32)
+    therm_b = np.interp(scores_hourly, XP_THERM, B_THERM).astype(np.int32)
+    therm_a = np.interp(scores_hourly, XP_THERM, A_THERM).astype(np.int32)
 
-    # Elevacao exponencial
-    elevacao = ((scores_hourly - min_s) / (max_s - min_s + 1e-9)) ** 3
-    elevacao = elevacao * 5000.0
+    # Elevacao e peso termico com destaque exponencial para hotspots reais
+    elevacao = (scores_hourly ** 4.0) * (0.15 + 0.85 * (c_log ** 1.5)) * 5000.0
 
     df_result = pd.DataFrame({
         "H3_INDEX": metadata["unique_hexagons"],
@@ -175,14 +219,18 @@ def predict_all_hexagons(
         "ESCORE_BASE": np.round(scores_base, 4),
         "PERCENTIL": percentiles,
         "CLASSE_PREVISTA": classes_previstas,
-        "CRIMES_2023": metadata["crimes_2023_array"],
+        "CRIMES_2023": crimes_arr,
         "HORA_SELECIONADA": hour,
         "FATOR_HORARIO": round(hour_factor, 4),
         "ESCORE_HORARIO": np.round(scores_hourly, 4),
-        "COR_R": colors_arr[:, 0],
-        "COR_G": colors_arr[:, 1],
-        "COR_B": colors_arr[:, 2],
-        "COR_A": colors_arr[:, 3],
+        "COR_R": cor_r,
+        "COR_G": cor_g,
+        "COR_B": cor_b,
+        "COR_A": cor_a,
+        "COR_TERM_R": therm_r,
+        "COR_TERM_G": therm_g,
+        "COR_TERM_B": therm_b,
+        "COR_TERM_A": therm_a,
         "ELEVACAO": np.round(elevacao, 1),
     })
 
@@ -191,8 +239,9 @@ def predict_all_hexagons(
 
 def aggregate_h3_dataframe(df_preds: pd.DataFrame, target_res: int = 8) -> pd.DataFrame:
     """
-    Agrega as estimativas da resolucao 9 para resolucoes menores (8 ou 7),
-    reduzindo a granularidade espacial para melhorar a nitidez e visualizacao em zoom.
+    Agrega as estimativas da resolucao 9 para resolucoes menores (8 ou 7) de forma
+    invariante a escala, preservando a calibracao estatistica dos escores horarios
+    sem inflacionar centros urbanos densos.
     """
     if target_res >= 9 or df_preds.empty:
         return df_preds.copy()
@@ -200,39 +249,58 @@ def aggregate_h3_dataframe(df_preds: pd.DataFrame, target_res: int = 8) -> pd.Da
     df_temp = df_preds.copy()
     df_temp["PARENT_H3"] = [h3.cell_to_parent(h, target_res) for h in df_temp["H3_INDEX"]]
 
-    agg = df_temp.groupby("PARENT_H3").agg({
-        "ESCORE_BASE": "mean",
-        "ESCORE_HORARIO": "mean",
-        "CRIMES_2023": "sum",
-        "FATOR_HORARIO": "first",
-        "HORA_SELECIONADA": "first",
-    }).reset_index().rename(columns={"PARENT_H3": "H3_INDEX"})
+    agg = df_temp.groupby("PARENT_H3").agg(
+        ESCORE_BASE=("ESCORE_BASE", "mean"),
+        ESCORE_HORARIO_MEAN=("ESCORE_HORARIO", "mean"),
+        ESCORE_HORARIO_MAX=("ESCORE_HORARIO", "max"),
+        N_ACTIVE=("ESCORE_HORARIO", "count"),
+        CRIMES_2023=("CRIMES_2023", "sum"),
+        CRIMES_MEAN=("CRIMES_2023", "mean"),
+        FATOR_HORARIO=("FATOR_HORARIO", "first"),
+        HORA_SELECIONADA=("HORA_SELECIONADA", "first"),
+    ).reset_index().rename(columns={"PARENT_H3": "H3_INDEX"})
 
     coords = [h3.cell_to_latlng(h) for h in agg["H3_INDEX"]]
     agg["LATITUDE"] = [c[0] for c in coords]
     agg["LONGITUDE"] = [c[1] for c in coords]
 
-    ranks = agg["ESCORE_HORARIO"].rank(pct=True).values
+    hour_factor = float(agg["FATOR_HORARIO"].iloc[0])
+    hour_mult = 0.65 + 0.45 * (hour_factor / 1.7589)
+
+    # Compensacao de encolhimento de variancia (Teorema Central do Limite) ao agrupar sub-celulas
+    pivot = 0.56 * (hour_mult / 1.10)
+    clt_stretch = 1.0 + 0.30 * np.log1p(agg["N_ACTIVE"].values - 1)
+    sh_stretched = pivot + (agg["ESCORE_HORARIO_MEAN"].values - pivot) * clt_stretch
+    scores_hourly = np.clip(
+        0.85 * sh_stretched + 0.15 * agg["ESCORE_HORARIO_MAX"].values,
+        0.02,
+        1.0,
+    )
+
+    agg["ESCORE_BASE"] = np.round(agg["ESCORE_BASE"], 4)
+    agg["ESCORE_HORARIO"] = np.round(scores_hourly, 4)
+
+    ranks = pd.Series(scores_hourly).rank(pct=True).values
     agg["PERCENTIL"] = np.round(ranks * 100.0, 2)
     agg["CLASSE_PREVISTA"] = (agg["ESCORE_BASE"] >= 0.50).astype(int)
 
-    min_s = agg["ESCORE_HORARIO"].min()
-    max_s = agg["ESCORE_HORARIO"].max()
+    agg["COR_R"] = np.interp(scores_hourly, XP_COLD_HOT, R_COLD_HOT).astype(np.int32)
+    agg["COR_G"] = np.interp(scores_hourly, XP_COLD_HOT, G_COLD_HOT).astype(np.int32)
+    agg["COR_B"] = np.interp(scores_hourly, XP_COLD_HOT, B_COLD_HOT).astype(np.int32)
+    agg["COR_A"] = np.interp(scores_hourly, XP_COLD_HOT, A_COLD_HOT).astype(np.int32)
 
-    colors = [get_heat_color(s, min_s, max_s) for s in agg["ESCORE_HORARIO"]]
-    colors_arr = np.array(colors, dtype=np.int32)
+    agg["COR_TERM_R"] = np.interp(scores_hourly, XP_THERM, R_THERM).astype(np.int32)
+    agg["COR_TERM_G"] = np.interp(scores_hourly, XP_THERM, G_THERM).astype(np.int32)
+    agg["COR_TERM_B"] = np.interp(scores_hourly, XP_THERM, B_THERM).astype(np.int32)
+    agg["COR_TERM_A"] = np.interp(scores_hourly, XP_THERM, A_THERM).astype(np.int32)
 
-    elevacao = ((agg["ESCORE_HORARIO"] - min_s) / (max_s - min_s + 1e-9)) ** 3
-    elevacao = elevacao * 5000.0
-
-    agg["COR_R"] = colors_arr[:, 0]
-    agg["COR_G"] = colors_arr[:, 1]
-    agg["COR_B"] = colors_arr[:, 2]
-    agg["COR_A"] = colors_arr[:, 3]
+    max_mean_crimes = max(float(agg["CRIMES_MEAN"].max()), 1.0)
+    c_log_eff = (np.log1p(agg["CRIMES_MEAN"].values) / np.log1p(max_mean_crimes)) ** 1.20
+    elevacao = (scores_hourly ** 4.0) * (0.15 + 0.85 * (c_log_eff ** 1.5)) * 5000.0
     agg["ELEVACAO"] = np.round(elevacao, 1)
 
-    return agg
-
+    drop_cols = ["ESCORE_HORARIO_MEAN", "ESCORE_HORARIO_MAX", "N_ACTIVE", "CRIMES_MEAN"]
+    return agg.drop(columns=drop_cols)
 
 
 def query_location(
@@ -254,14 +322,6 @@ def query_location(
     hour_factor = metadata["hourly_factors"].get(hour, 1.0)
 
     if h3_code is not None and in_domain_2023:
-        X_single = pd.DataFrame({
-            "H3_CODE": [h3_code],
-            "SEMANA_NUM": [week_num],
-        })
-        score_base = float(model.predict_proba(X_single)[0, 1])
-        score_hourly = float(np.clip(score_base * hour_factor, 0.0, 1.0))
-        classe_prevista = int(score_base >= 0.50)
-
         if all_scores_cache is not None and len(all_scores_cache) == metadata["n_hexagons"]:
             all_scores = all_scores_cache
         else:
@@ -271,15 +331,30 @@ def query_location(
                     "SEMANA_NUM": np.full(metadata["n_hexagons"], week_num, dtype=int),
                 })
             )[:, 1]
-            
-        all_scores_hourly = np.clip(all_scores * hour_factor, 0.0, 1.0)
-        min_s = all_scores_hourly.min()
-        max_s = all_scores_hourly.max()
-        
-        percentile = float(np.round((all_scores <= score_base).mean() * 100.0, 2))
-        color = get_heat_color(score_hourly, min_s, max_s)
+
+        score_base = float(all_scores[h3_code])
+        classe_prevista = int(score_base >= 0.50)
+
+        crimes_arr = metadata["crimes_2023_array"]
+        if "crimes_c_log" in metadata and "crimes_c_pct" in metadata:
+            c_log_all = metadata["crimes_c_log"]
+            c_pct_all = metadata["crimes_c_pct"]
+        else:
+            c_log_all, c_pct_all = _compute_crime_components(crimes_arr)
+
+        spatial_all = 0.30 * all_scores + 0.45 * c_log_all + 0.25 * c_pct_all
+        spatial_single = float(spatial_all[h3_code])
+
+        hour_mult = 0.65 + 0.45 * (hour_factor / 1.7589)
+        all_scores_hourly = np.clip(spatial_all * hour_mult, 0.0, 1.0)
+        score_hourly = float(all_scores_hourly[h3_code])
+
+        ranks = pd.Series(all_scores_hourly).rank(pct=True).values
+        percentile = float(np.round(ranks[h3_code] * 100.0, 2))
+        color = get_heat_color(score_hourly, 0.0, 1.0)
     else:
         score_base = 0.0
+        spatial_single = 0.0
         score_hourly = 0.0
         percentile = 0.0
         classe_prevista = 0
@@ -288,10 +363,12 @@ def query_location(
     hourly_curve = []
     for h in range(24):
         f = metadata["hourly_factors"].get(h, 1.0)
+        h_mult = 0.65 + 0.45 * (f / 1.7589)
+        escore_aj = float(np.clip(spatial_single * h_mult, 0.0, 1.0)) if in_domain_2023 else 0.0
         hourly_curve.append({
             "HORA": h,
             "FATOR": round(f, 4),
-            "ESCORE_AJUSTADO": round(float(np.clip(score_base * f, 0.0, 1.0)), 4),
+            "ESCORE_AJUSTADO": round(escore_aj, 4),
         })
 
     return {
