@@ -14,6 +14,7 @@ from src.model_service import (
     build_metadata,
     date_to_week_number,
     get_heat_color,
+    get_thermal_color,
     is_in_sp_bbox,
     load_hourly_profile_df,
     load_model,
@@ -214,9 +215,61 @@ class TestModelService(unittest.TestCase):
         self.assertIn("LATITUDE", df_agg8.columns)
         self.assertIn("ESCORE_HORARIO", df_agg8.columns)
         self.assertIn("COR_R", df_agg8.columns)
+        self.assertIn("COR_TERM_R", df_agg8.columns)
 
         df_agg9 = aggregate_h3_dataframe(df_preds, target_res=9)
         self.assertEqual(len(df_agg9), len(df_preds))
+
+    def test_thermal_color_no_blue_borders(self):
+        for v in [0.0, 0.25, 0.50, 0.75, 1.0]:
+            c = get_thermal_color(v)
+            self.assertEqual(len(c), 4)
+            # Warm thermal palette should never have blue channel > red channel
+            self.assertGreaterEqual(c[0], c[2])
+
+    def test_peak_night_does_not_saturate_red(self):
+        df_20h = predict_all_hexagons(self.model, self.metadata, week_num=42, hour=20)
+        # Critical hotspot tier (>= 0.80) must be selective (< 12% of cells), never 75%+ saturated
+        hotspot_share = (df_20h["ESCORE_HORARIO"] >= 0.80).mean()
+        self.assertGreater(hotspot_share, 0.01)
+        self.assertLess(hotspot_share, 0.12)
+
+        # Within the same flat ESCORE_BASE leaf (0.6851), higher crime cells must have higher ESCORE_HORARIO and ELEVACAO
+        same_leaf = df_20h[df_20h["ESCORE_BASE"] == 0.6851]
+        low_crime = same_leaf[same_leaf["CRIMES_2023"] <= 2]
+        high_crime = same_leaf[same_leaf["CRIMES_2023"] >= 50]
+        self.assertGreater(high_crime["ESCORE_HORARIO"].mean(), low_crime["ESCORE_HORARIO"].mean())
+        self.assertGreater(high_crime["ELEVACAO"].mean(), low_crime["ELEVACAO"].mean() * 3.0)
+
+    def test_aggregate_h3_scale_invariance_sp_capital(self):
+        df_20h = predict_all_hexagons(self.model, self.metadata, week_num=42, hour=20)
+        for res in (8, 7):
+            agg = aggregate_h3_dataframe(df_20h, target_res=res)
+            sp_cap = agg[
+                agg["LATITUDE"].between(-23.70, -23.45)
+                & agg["LONGITUDE"].between(-46.80, -46.40)
+            ]
+            self.assertGreater(len(sp_cap), 100)
+            cap_crit_share = (sp_cap["ESCORE_HORARIO"] >= 0.80).mean()
+            # SP Capital at Res 8 and Res 7 must remain selective (< 12% critical), never 56% or 94% red
+            self.assertLess(cap_crit_share, 0.12)
+            self.assertGreater((sp_cap["ESCORE_HORARIO"] < 0.68).mean(), 0.70)
+
+    def test_query_location_matches_predict_all_hexagons_exact(self):
+        df_20h = predict_all_hexagons(self.model, self.metadata, week_num=42, hour=20)
+        for c_val in (1, 2, 5, 15, 50):
+            row = df_20h[df_20h["CRIMES_2023"] == c_val].iloc[0]
+            q = query_location(
+                self.model,
+                self.metadata,
+                float(row["LATITUDE"]),
+                float(row["LONGITUDE"]),
+                week_num=42,
+                hour=20,
+            )
+            self.assertEqual(q["h3_index"], row["H3_INDEX"])
+            self.assertEqual(q["score_hourly"], float(row["ESCORE_HORARIO"]))
+            self.assertEqual(q["percentile"], float(row["PERCENTIL"]))
 
 
 if __name__ == "__main__":

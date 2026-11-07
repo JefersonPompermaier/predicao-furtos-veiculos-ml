@@ -1,6 +1,7 @@
 import datetime
 import os
 import sys
+from typing import Optional
 
 import h3
 import joblib
@@ -23,6 +24,7 @@ from src.model_service import (
     date_to_week_number,
     get_heat_color,
     get_periodo_do_dia,
+    get_thermal_color,
     is_in_sp_bbox,
     load_hourly_profile_df,
     load_model,
@@ -37,7 +39,7 @@ HOURLY_PATH = os.path.join(BASE_DIR, "data", "SP", "processed", "perfil_horario.
 
 if st is not None:
     st.set_page_config(
-        page_title="Predicao de Risco de Furtos e Roubos de Veiculos - SP",
+        page_title="Predicao de Risco Criminal Veicular - SSP/SP",
         layout="wide",
         initial_sidebar_state="expanded",
     )
@@ -89,6 +91,199 @@ def get_base_predictions(week_num: int):
     return model.predict_proba(X)[:, 1]
 
 
+def classify_risk_tier(scores: pd.Series) -> pd.Series:
+    return pd.Series(
+        np.select(
+            [
+                scores >= 0.80,
+                scores >= 0.68,
+                scores >= 0.52,
+                scores >= 0.36,
+            ],
+            [
+                "Critico (Hotspot Prioritario)",
+                "Alto (Corredor de Atencao)",
+                "Medio (Incidencia Moderada)",
+                "Moderado-Baixo",
+            ],
+            default="Baixo / Residual",
+        ),
+        index=scores.index,
+    )
+
+
+def inject_custom_css():
+    st.markdown(
+        """
+        <style>
+        .block-container {
+            padding-top: 1.5rem;
+            padding-bottom: 2.5rem;
+        }
+        .hero-banner {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #334155 100%);
+            border-radius: 12px;
+            padding: 20px 26px;
+            margin-bottom: 18px;
+            border: 1px solid #334155;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+            color: #f8fafc;
+        }
+        .hero-badge-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+        .hero-badge {
+            background-color: rgba(249, 115, 22, 0.18);
+            color: #fdba74;
+            border: 1px solid rgba(251, 146, 60, 0.4);
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            padding: 3px 10px;
+            border-radius: 999px;
+            text-transform: uppercase;
+        }
+        .hero-badge-sec {
+            background-color: rgba(56, 189, 248, 0.15);
+            color: #bae6fd;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+        .hero-title {
+            font-size: 1.55rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin: 0 0 6px 0;
+            line-height: 1.25;
+        }
+        .hero-subtitle {
+            font-size: 0.92rem;
+            color: #cbd5e1;
+            margin: 0;
+            line-height: 1.45;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .kpi-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 13px 16px;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .kpi-label {
+            font-size: 0.76rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+        .kpi-value {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+        .kpi-sub {
+            font-size: 0.78rem;
+            color: #475569;
+            margin-top: 5px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .legend-card {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 12px 18px;
+            margin-bottom: 14px;
+        }
+        .legend-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .legend-title {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .legend-note {
+            font-size: 0.78rem;
+            color: #475569;
+        }
+        .legend-bar-thermal {
+            height: 10px;
+            border-radius: 999px;
+            background: linear-gradient(90deg,
+                rgba(254, 249, 195, 0.5) 0%,
+                rgba(254, 235, 110, 0.85) 28%,
+                rgba(251, 191, 36, 0.95) 54%,
+                rgba(249, 115, 22, 0.98) 76%,
+                rgba(185, 28, 28, 1.0) 100%);
+            border: 1px solid #cbd5e1;
+            margin-bottom: 8px;
+        }
+        .legend-bar-coldhot {
+            height: 10px;
+            border-radius: 999px;
+            background: linear-gradient(90deg,
+                rgb(30, 64, 175) 0%,
+                rgb(14, 165, 233) 35%,
+                rgb(234, 179, 8) 58%,
+                rgb(249, 115, 22) 78%,
+                rgb(185, 28, 28) 100%);
+            border: 1px solid #cbd5e1;
+            margin-bottom: 8px;
+        }
+        .legend-stops {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #334155;
+        }
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .swatch {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            display: inline-block;
+            border: 1px solid rgba(15, 23, 42, 0.2);
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def build_pydeck_map(
     df_points: pd.DataFrame,
     center_lat: float,
@@ -97,65 +292,101 @@ def build_pydeck_map(
     tipo_camada: str,
     is_3d: bool,
     map_theme: str = "Claro",
-    raio_calor: int = 65,
+    raio_calor: int = 75,
+    df_heat_points: Optional[pd.DataFrame] = None,
 ):
     layers = []
 
-    if "Hexagonal" in tipo_camada or "Combinadas" in tipo_camada:
+    use_cold_hot = "Quente e Frio" in tipo_camada
+    has_hex_layer = ("Hibrido" in tipo_camada) or ("Hexagonal" in tipo_camada) or ("Combinadas" in tipo_camada)
+    has_heat_layer = (("Hibrido" in tipo_camada) or ("Calor" in tipo_camada)) and not (has_hex_layer and is_3d)
+    is_hybrid = has_hex_layer and has_heat_layer
+
+    if has_heat_layer:
+        heat_source = df_heat_points if df_heat_points is not None else df_points
+        if all(c in heat_source.columns for c in ("LONGITUDE", "LATITUDE", "ELEVACAO")):
+            heat_source = heat_source[["LONGITUDE", "LATITUDE", "ELEVACAO"]]
+
+        if is_hybrid:
+            heatmap_colors = [
+                [254, 249, 195, 0],
+                [254, 240, 138, 45],
+                [253, 204, 71, 85],
+                [251, 146, 60, 125],
+                [234, 88, 12, 160],
+                [185, 28, 28, 190],
+            ]
+            heat_intensity = 0.38
+            heat_threshold = 0.10
+        else:
+            heatmap_colors = [
+                [254, 249, 195, 0],
+                [254, 240, 138, 70],
+                [253, 204, 71, 120],
+                [251, 146, 60, 165],
+                [234, 88, 12, 200],
+                [185, 28, 28, 230],
+            ]
+            heat_intensity = 0.48
+            heat_threshold = 0.08
+
+        heat_layer = pdk.Layer(
+            "HeatmapLayer",
+            data=heat_source,
+            get_position="[LONGITUDE, LATITUDE]",
+            get_weight="ELEVACAO",
+            radius_pixels=raio_calor,
+            intensity=heat_intensity,
+            threshold=heat_threshold,
+            color_range=heatmap_colors,
+            pickable=False,
+        )
+        layers.append(heat_layer)
+
+    if has_hex_layer:
+        if use_cold_hot or "COR_TERM_R" not in df_points.columns:
+            fill_expr = "[COR_R, COR_G, COR_B, COR_A]"
+        else:
+            fill_expr = "[COR_TERM_R, COR_TERM_G, COR_TERM_B, COR_TERM_A]"
+
         h3_layer = pdk.Layer(
             "H3HexagonLayer",
             data=df_points,
             get_hexagon="H3_INDEX",
-            get_fill_color="[COR_R, COR_G, COR_B, COR_A]",
+            get_fill_color=fill_expr,
+            opacity=0.65 if is_hybrid else 0.92,
             extruded=is_3d,
-            elevation_scale=1.5 if is_3d else 0,
+            elevation_scale=1.2 if is_3d else 0,
             get_elevation="ELEVACAO" if is_3d else "0",
-            coverage=0.92,
+            coverage=0.97 if not use_cold_hot else 0.94,
             stroked=False,
             pickable=True,
             auto_highlight=True,
         )
         layers.append(h3_layer)
 
-    if "Calor" in tipo_camada:
-        heatmap_colors = [
-            [255, 255, 178, 0],
-            [254, 217, 118, 120],
-            [254, 178, 76, 170],
-            [253, 141, 60, 210],
-            [240, 59, 32, 240],
-            [189, 0, 38, 255],
-        ]
-        heat_layer = pdk.Layer(
-            "HeatmapLayer",
-            data=df_points,
-            get_position="[LONGITUDE, LATITUDE]",
-            get_weight="ELEVACAO",
-            radius_pixels=raio_calor,
-            intensity=1.0,
-            threshold=0.03,
-            color_range=heatmap_colors,
-            pickable=True,
-        )
-        layers.append(heat_layer)
-
     tooltip = {
         "html": (
-            "<b>Hexagono H3:</b> {H3_INDEX}<br/>"
-            "<b>Latitude:</b> {LATITUDE}<br/>"
-            "<b>Longitude:</b> {LONGITUDE}<br/>"
+            "<div style='font-family: system-ui, sans-serif; line-height: 1.45;'>"
+            "<div style='font-weight: 700; font-size: 13px; color: #fdba74; margin-bottom: 4px; "
+            "border-bottom: 1px solid #334155; padding-bottom: 4px;'>"
+            "Celula H3: {H3_INDEX}</div>"
+            "<b>Nivel de Risco:</b> {NIVEL_RISCO}<br/>"
+            "<b>Risco Horario ({HORA_SELECIONADA}h):</b> {ESCORE_HORARIO} "
+            "<span style='color: #94a3b8;'>(Percentil {PERCENTIL}%)</span><br/>"
             "<b>Escore Base Semanal:</b> {ESCORE_BASE}<br/>"
-            "<b>Risco Horario ({HORA_SELECIONADA}h):</b> {ESCORE_HORARIO}<br/>"
-            "<b>Percentil Estadual:</b> {PERCENTIL}%<br/>"
-            "<b>Crimes em 2023:</b> {CRIMES_2023}<br/>"
-            "<b>Classe Prevista:</b> {CLASSE_PREVISTA}"
+            "<b>Ocorrencias SSP-SP (2023):</b> {CRIMES_2023} registros<br/>"
+            "<b>Coordenadas:</b> {LATITUDE}, {LONGITUDE}"
+            "</div>"
         ),
         "style": {
-            "backgroundColor": "#1e293b",
+            "backgroundColor": "#0f172a",
             "color": "#f8fafc",
             "fontSize": "12px",
-            "padding": "10px",
-            "borderRadius": "4px",
+            "padding": "12px 14px",
+            "borderRadius": "8px",
+            "border": "1px solid #334155",
+            "boxShadow": "0 8px 20px rgba(0,0,0,0.35)",
         },
     }
 
@@ -178,8 +409,26 @@ def build_pydeck_map(
 
 
 def main():
-    st.title("Predicao de Risco de Furtos e Roubos de Veiculos - Estado de Sao Paulo")
-    st.caption("Sprint 3 - MVP do Produto | Modelo RandomForestClassifier com Malha Uber H3")
+    inject_custom_css()
+
+    st.markdown(
+        """
+        <div class="hero-banner">
+            <div class="hero-badge-row">
+                <span class="hero-badge">Sprint 4 • Evolucao do MVP</span>
+                <span class="hero-badge-sec">Malha Hierarquica Uber H3</span>
+                <span class="hero-badge-sec">Modulacao Operacional SSP-SP (269.403 Registros)</span>
+            </div>
+            <div class="hero-title">Sistema de Predicao de Risco de Furtos e Roubos de Veiculos — Estado de Sao Paulo</div>
+            <div class="hero-subtitle">
+                Painel tatico-operacional de apoio a decisao policial para alocacao inteligente de patrulhamento,
+                combinando inferencia probabilistica semanal (Random Forest) com densidade espacial empirica e
+                sazonalidade horaria por turnos.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     for path in (MODEL_PATH, PANEL_PATH):
         if not os.path.exists(path):
@@ -190,7 +439,7 @@ def main():
     metadata = get_metadata()
 
     with st.sidebar:
-        st.header("Parametros Espaco-Temporais")
+        st.header("Parametros Operacionais")
 
         data_ref = st.date_input(
             "Data de referencia",
@@ -200,10 +449,9 @@ def main():
             help="A data e convertida automaticamente para o numero da semana do ano (0 a 53).",
         )
         semana_num = date_to_week_number(data_ref)
-        st.info(f"Semana correspondente no ano: {semana_num}")
 
         turno_op = st.selectbox(
-            "Turno Policial Operacional (Atalho Rapido)",
+            "Turno Policial (Atalho Operacional)",
             options=[
                 "Personalizado (Ajuste via Slider)",
                 "Turno 1 - Madrugada (00h as 06h)",
@@ -234,40 +482,82 @@ def main():
         )
         periodo = get_periodo_do_dia(hora_ref)
         fator_hora = metadata["hourly_factors"].get(hora_ref, 1.0)
-        severidade_turno = "Critico (Alto Risco Noturno)" if fator_hora >= 1.20 else ("Moderado" if fator_hora >= 0.80 else "Baixo / Reduzido")
-        st.caption(f"Periodo: {periodo} | Fator historico SSP-SP: {fator_hora:.2f}x ({severidade_turno})")
+        if fator_hora >= 1.25:
+            severidade_turno = "Critico (Pico Noturno)"
+            cor_alerta = "#dc2626"
+        elif fator_hora >= 0.85:
+            severidade_turno = "Moderado (Rotina Diurna)"
+            cor_alerta = "#d97706"
+        else:
+            severidade_turno = "Reduzido (Vale Madrugada)"
+            cor_alerta = "#0284c7"
+
+        st.caption(
+            f"Semana {semana_num} • Periodo: **{periodo}** | "
+            f"Fator SSP-SP: **{fator_hora:.2f}x** ({severidade_turno})"
+        )
 
         st.markdown("---")
-        st.header("Configuracao do Mapa")
+        st.header("Camadas e Cartografia")
 
         regiao_sel = st.selectbox(
-            "Regiao de foco no Estado de SP",
+            "Polo Regional de Foco",
             options=list(SP_REGIONS.keys()),
             index=0,
-            help="Centraliza o mapa diretamente no polo regional selecionado (padrao: visao geral do Estado de SP).",
+            help="Centraliza o mapa diretamente no polo regional selecionado.",
         )
         regiao_params = SP_REGIONS[regiao_sel]
 
+        tipo_camada = st.radio(
+            "Estilo da visualizacao",
+            options=[
+                "Mapa de Calor Hibrido (Mancha Termica + Zonas H3)",
+                "Malha Hexagonal Termica (Sem Bordas Azuis)",
+                "Malha Hexagonal Quente e Frio (Azul a Vermelho)",
+                "Mapa de Calor Gaussiano Puro (Densidade Continua)",
+            ],
+            index=0,
+            help=(
+                "O modo Hibrido combina a mancha de calor continua (Res 9) com zonas hexagonais termicas "
+                "suaves (sem bordas azuis), mantendo nitidez e tooltips interativos mesmo em zoom de rua."
+            ),
+        )
+
         granularidade_opt = st.selectbox(
-            "Granularidade Espacial H3",
+            "Granularidade da Malha H3",
             options=[
                 "Resolucao 8 (~460m - Bairros / Recomendada)",
                 "Resolucao 7 (~1,2 km - Macro / Visao Regional)",
                 "Resolucao 9 (~174m - Micro / Detalhamento Maximo)",
             ],
             index=0,
-            help="Reduz a granularidade espacial para eliminar o efeito pontilhado e gerar uma malha poligonal limpa e estavel em zoom.",
+            help="Controla o tamanho dos poligonos H3 para leitura limpa em diferentes niveis de zoom.",
         )
         target_res = 8
+        res_desc = "~460m"
         if "Resolucao 7" in granularidade_opt:
             target_res = 7
+            res_desc = "~1,2 km"
         elif "Resolucao 9" in granularidade_opt:
             target_res = 9
+            res_desc = "~174m"
+
+        raio_calor = 75
+        if ("Hibrido" in tipo_camada) or ("Calor" in tipo_camada):
+            raio_calor = st.slider(
+                "Raio de Difusao Termica (pixels)",
+                min_value=40,
+                max_value=120,
+                value=75,
+                step=5,
+                help="Controla a suavidade da fusao gaussiana sobre os corredores de risco.",
+            )
 
         filtro_densidade = st.selectbox(
-            "Densidade de pontos exibidos",
+            "Recorte de Priorizacao",
             options=[
                 "Malha Completa da Regiao Selecionada",
+                "Apenas Zonas de Atencao e Criticas (Escore >= 0.55)",
                 "Top 15.000 maiores escores",
                 "Top 5.000 maiores escores",
                 "Top 2.500 maiores escores",
@@ -275,95 +565,64 @@ def main():
                 "Filtrar por escore minimo",
             ],
             index=0,
-            help="Permite visualizar desde a malha estadual completa ate recortes priorizados.",
+            help="Permite visualizar desde a malha estadual completa ate recortes taticos priorizados.",
         )
 
         n_top = metadata["n_hexagons"]
         score_min = 0.0
         if filtro_densidade == "Personalizado via Slider":
             n_top = st.slider(
-                "Quantidade de pontos",
+                "Quantidade maxima de celulas",
                 min_value=500,
                 max_value=metadata["n_hexagons"],
                 value=min(10000, metadata["n_hexagons"]),
                 step=500,
             )
         elif filtro_densidade == "Filtrar por escore minimo":
-            score_min = st.slider("Escore minimo", 0.30, 0.90, 0.55, 0.05)
+            score_min = st.slider("Escore horario minimo", 0.25, 0.85, 0.55, 0.05)
 
-        tipo_camada = st.radio(
-            "Estilo da visualizacao",
-            options=[
-                "Mapa de Calor Continuo (Densidade Termica)",
-                "Malha Hexagonal H3 (Quente e Frio)",
-                "Camadas Combinadas (Hexagonos + Calor)",
-            ],
-            index=0,
-            help="Renderizacao em mapa de calor termico continuo suave ou celulas hexagonais H3.",
-        )
-
-        raio_calor = 65
-        if "Calor" in tipo_camada:
-            raio_calor = st.slider(
-                "Raio de Difusao do Calor (pixels)",
-                min_value=30,
-                max_value=120,
-                value=65,
-                step=5,
-                help="Aumente para fundir os pontos em manchas termicas suaves e continuas ao aproximar o zoom.",
-            )
-
-        mapa_3d = st.checkbox("Visualizacao 3D (Elevacao por risco)", value=False)
+        mapa_3d = st.checkbox("Extrusao Topografica 3D (Elevacao por Hotspot)", value=False)
 
         tema_mapa = st.selectbox(
-            "Tema do mapa base",
+            "Tema Cartografico Base",
             options=["Claro (Carto Positron)", "Escuro (Carto Dark Matter)"],
             index=0,
-            help="Estilo do mapa base sem dependencia de chaves externas de API.",
+            help="Alterna entre o mapa base claro executivo e o modo noturno de alto contraste.",
         )
         map_theme = "Escuro" if "Escuro" in tema_mapa else "Claro"
 
     aba_mapa, aba_consulta, aba_modelo = st.tabs([
-        "Mapa de risco",
-        "Consulta por local",
-        "Sobre o modelo",
+        "Mapa Tatico de Risco",
+        "Inspecao Pontual por Coordenada",
+        "Arquitetura e Metricas do Modelo",
     ])
 
     base_scores = get_base_predictions(semana_num)
 
     with aba_mapa:
-        st.subheader("Mapa Geoespacial de Risco Criminal - Estado de Sao Paulo")
-        if "Calor" in tipo_camada:
-            st.write(
-                f"Visualizacao em mapa de calor continuo suave (resolucao H3 {target_res}). "
-                "A densidade termica destaca a concentracao espacial de furtos e roubos de veiculos "
-                "modulados pelo horario operacional, com fusao organica e gradiente termico sem bordas azuis."
-            )
-        else:
-            st.write(
-                f"Visualizacao da malha de risco criminal dividida em celulas Uber H3 (resolucao {target_res}). "
-                "A paleta termica quente e frio mapeia os indices estatisticos modulados pelo horario: "
-                "tons azuis indicam menor criticidade relativa, tons amarelos representam risco intermediario "
-                "e tons vermelhos destacam as zonas de concentracao de furtos e roubos de veiculos."
-            )
-
-        df_preds = predict_all_hexagons(
+        df_preds_res9 = predict_all_hexagons(
             model=model,
             metadata=metadata,
             week_num=semana_num,
             hour=hora_ref,
             base_scores=base_scores,
         )
+        df_preds_res9["NIVEL_RISCO"] = classify_risk_tier(df_preds_res9["ESCORE_HORARIO"])
 
         if target_res < 9:
-            df_preds = aggregate_h3_dataframe(df_preds, target_res=target_res)
+            df_preds = aggregate_h3_dataframe(df_preds_res9, target_res=target_res)
+            df_preds["NIVEL_RISCO"] = classify_risk_tier(df_preds["ESCORE_HORARIO"])
+        else:
+            df_preds = df_preds_res9
 
         total_cells = len(df_preds)
         if filtro_densidade == "Filtrar por escore minimo":
-            df_display = df_preds[df_preds["ESCORE_BASE"] >= score_min].copy()
+            df_display = df_preds[df_preds["ESCORE_HORARIO"] >= score_min].copy()
             if df_display.empty:
-                st.warning("Nenhum hexagono atende ao limiar de escore especificado. Exibindo os 500 maiores.")
-                df_display = df_preds.sort_values("ESCORE_BASE", ascending=False).head(min(500, total_cells)).copy()
+                st.warning("Nenhum hexagono atende ao limiar especificado. Exibindo os 500 maiores.")
+                df_display = df_preds.sort_values("ESCORE_HORARIO", ascending=False).head(min(500, total_cells)).copy()
+        elif filtro_densidade == "Apenas Zonas de Atencao e Criticas (Escore >= 0.55)":
+            df_display = df_preds[df_preds["ESCORE_HORARIO"] >= 0.55].copy()
         elif filtro_densidade == "Top 15.000 maiores escores":
             df_display = df_preds.sort_values("ESCORE_HORARIO", ascending=False).head(min(15000, total_cells)).copy()
         elif filtro_densidade == "Top 5.000 maiores escores":
@@ -375,24 +634,78 @@ def main():
         else:
             df_display = df_preds
 
-        c1, c2, c3, c4, c5 = st.columns(5)
-        c1.metric("Pontos no Mapa", f"{len(df_display):,}".replace(",", "."))
-        c2.metric(f"Celulas H3 (Res {target_res})", f"{total_cells:,}".replace(",", "."))
-        c3.metric("Semana e Hora", f"Semana {semana_num} | {hora_ref:02d}:00h")
-        c4.metric("Fator Temporal", f"{fator_hora:.2f}x")
-        c5.metric("Nivel do Turno", severidade_turno.split(" ")[0])
+        # Para a camada HeatmapLayer, utilizamos sempre os pontos densos da Resolucao 9
+        # sincronizados com o recorte de priorizacao ativo (filtro_densidade).
+        if filtro_densidade == "Malha Completa da Regiao Selecionada":
+            df_heat_res9 = df_preds_res9[df_preds_res9["CRIMES_2023"] >= 2]
+        elif target_res == 9:
+            df_heat_res9 = df_display
+        else:
+            selected_parents = set(df_display["H3_INDEX"])
+            parent_col = [h3.cell_to_parent(h, target_res) for h in df_preds_res9["H3_INDEX"]]
+            mask_parent = pd.Series(parent_col, index=df_preds_res9.index).isin(selected_parents)
+            df_heat_res9 = df_preds_res9[mask_parent & (df_preds_res9["CRIMES_2023"] >= 2)]
+            if df_heat_res9.empty:
+                df_heat_res9 = df_preds_res9[mask_parent]
 
-        if "Calor" in tipo_camada and "Hexagonal" not in tipo_camada:
+        n_criticos = int((df_display["ESCORE_HORARIO"] >= 0.80).sum())
+        pct_criticos = (n_criticos / max(len(df_display), 1)) * 100.0
+        n_altos = int(((df_display["ESCORE_HORARIO"] >= 0.68) & (df_display["ESCORE_HORARIO"] < 0.80)).sum())
+        pct_altos = (n_altos / max(len(df_display), 1)) * 100.0
+
+        str_total = f"{len(df_display):,}".replace(",", ".")
+        str_criticos = f"{n_criticos:,}".replace(",", ".")
+        str_altos = f"{n_altos:,}".replace(",", ".")
+
+        st.markdown(
+            f"""
+            <div class="kpi-grid">
+                <div class="kpi-card" style="border-top: 3px solid #3b82f6;">
+                    <div class="kpi-label">Celulas na Visualizacao</div>
+                    <div class="kpi-value">{str_total}</div>
+                    <div class="kpi-sub">Malha H3 Res {target_res} ({res_desc})</div>
+                </div>
+                <div class="kpi-card" style="border-top: 3px solid #dc2626;">
+                    <div class="kpi-label">Hotspots Criticos no Turno</div>
+                    <div class="kpi-value" style="color: #b91c1c;">{str_criticos} <span style="font-size: 0.95rem; font-weight: 600;">({pct_criticos:.1f}%)</span></div>
+                    <div class="kpi-sub">Risco horario &ge; 0.80 (Prioridade Maxima)</div>
+                </div>
+                <div class="kpi-card" style="border-top: 3px solid #ea580c;">
+                    <div class="kpi-label">Corredores de Atencao Alta</div>
+                    <div class="kpi-value" style="color: #c2410c;">{str_altos} <span style="font-size: 0.95rem; font-weight: 600;">({pct_altos:.1f}%)</span></div>
+                    <div class="kpi-sub">Risco horario entre 0.68 e 0.80</div>
+                </div>
+                <div class="kpi-card" style="border-top: 3px solid #0f172a;">
+                    <div class="kpi-label">Janela Operacional</div>
+                    <div class="kpi-value">Sem. {semana_num} • {hora_ref:02d}:00h</div>
+                    <div class="kpi-sub">Data: {data_ref.strftime('%d/%m/%Y')} ({periodo})</div>
+                </div>
+                <div class="kpi-card" style="border-top: 3px solid {cor_alerta};">
+                    <div class="kpi-label">Fator Horario SSP-SP</div>
+                    <div class="kpi-value" style="color: {cor_alerta};">{fator_hora:.2f}x</div>
+                    <div class="kpi-sub">{severidade_turno}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if "Quente e Frio" not in tipo_camada:
             st.markdown(
                 """
-                <div style="display: flex; align-items: center; justify-content: space-between;
-                            padding: 8px 16px; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 12px;
-                            border: 1px solid #cbd5e1;">
-                    <span style="font-weight: 600; color: #1e293b;">Gradiente Termico de Calor:</span>
-                    <span style="color: #64748b; font-weight: 500;">Transparente (Dispersao Nula)</span>
-                    <span style="color: #ca8a04; font-weight: 500;">Amarelo Suave (Incidencia Baixa/Media)</span>
-                    <span style="color: #ea580c; font-weight: 500;">Laranja (Risco Elevado)</span>
-                    <span style="color: #b91c1c; font-weight: 500;">Vermelho / Carmesim (Hotspot Critico)</span>
+                <div class="legend-card">
+                    <div class="legend-header">
+                        <span class="legend-title">Escala Termica Continua de Risco (Sem Bordas Azuis • Calibrada para Hotspots)</span>
+                        <span class="legend-note">Passe o cursor sobre o mapa para inspecionar cada celula H3</span>
+                    </div>
+                    <div class="legend-bar-thermal"></div>
+                    <div class="legend-stops">
+                        <span class="legend-item"><span class="swatch" style="background: #fef9c3;"></span>Baixo / Residual (&lt; 0.36)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #fde047;"></span>Moderado-Baixo (0.36 – 0.52)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #f59e0b;"></span>Medio / Atencao (0.52 – 0.68)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #ea580c;"></span>Alto / Corredor Arterial (0.68 – 0.80)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #b91c1c;"></span>Hotspot Critico (&ge; 0.80)</span>
+                    </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -400,15 +713,19 @@ def main():
         else:
             st.markdown(
                 """
-                <div style="display: flex; align-items: center; justify-content: space-between;
-                            padding: 8px 16px; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 12px;
-                            border: 1px solid #cbd5e1;">
-                    <span style="font-weight: 600; color: #1e293b;">Escala Termica Quente e Frio:</span>
-                    <span style="color: #1e3a8a; font-weight: 500;">Azul Escuro (Risco Baixo)</span>
-                    <span style="color: #0284c7; font-weight: 500;">Ciano (Risco Moderado-Baixo)</span>
-                    <span style="color: #ca8a04; font-weight: 500;">Amarelo (Risco Medio)</span>
-                    <span style="color: #ea580c; font-weight: 500;">Laranja (Risco Moderado-Alto)</span>
-                    <span style="color: #b91c1c; font-weight: 500;">Vermelho (Risco Elevado)</span>
+                <div class="legend-card">
+                    <div class="legend-header">
+                        <span class="legend-title">Escala Estatistica Quente e Frio (Azul a Vermelho Carmesim)</span>
+                        <span class="legend-note">Passe o cursor sobre o mapa para inspecionar cada celula H3</span>
+                    </div>
+                    <div class="legend-bar-coldhot"></div>
+                    <div class="legend-stops">
+                        <span class="legend-item"><span class="swatch" style="background: #1e40af;"></span>Azul (Risco Baixo &lt; 0.36)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #0ea5e9;"></span>Ciano (Moderado-Baixo 0.36 – 0.52)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #eab308;"></span>Ambar (Risco Medio 0.52 – 0.68)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #f97316;"></span>Laranja (Risco Alto 0.68 – 0.80)</span>
+                        <span class="legend-item"><span class="swatch" style="background: #b91c1c;"></span>Vermelho (Hotspot Critico &ge; 0.80)</span>
+                    </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -423,25 +740,48 @@ def main():
             is_3d=mapa_3d,
             map_theme=map_theme,
             raio_calor=raio_calor,
+            df_heat_points=df_heat_res9,
         )
         st.pydeck_chart(deck, use_container_width=True)
 
-        st.subheader("Perfil de Distribuicao Horaria no Estado de Sao Paulo")
-        st.write(
-            "Proporcao historica de ocorrencias de furto e roubo de veiculos ao longo das 24 horas "
-            "do dia, obtida a partir da analise de 269.403 registros da SSP-SP em 2023. O horario "
-            f"selecionado ({hora_ref:02d}:00h) representa {metadata['hourly_df'].iloc[hora_ref]['PROPORCAO']*100:.2f}% "
-            "do total diario de delitos."
-        )
+        col_g1, col_g2 = st.columns([1.15, 1.0])
+        with col_g1:
+            st.subheader("Sazonalidade Horaria no Estado de Sao Paulo (SSP-SP)")
+            st.write(
+                "Distribuicao empirica de furtos e roubos de veiculos ao longo das 24 horas do dia "
+                f"(269.403 registros em 2023). O horario selecionado (**{hora_ref:02d}:00h**) concentra "
+                f"**{metadata['hourly_df'].iloc[hora_ref]['PROPORCAO']*100:.2f}%** do volume diario."
+            )
+            chart_df = metadata["hourly_df"][["HORA", "PROPORCAO"]].copy()
+            chart_df["PERCENTUAL"] = np.round(chart_df["PROPORCAO"] * 100.0, 2)
+            chart_df = chart_df.set_index("HORA")
+            st.bar_chart(chart_df["PERCENTUAL"], color="#ea580c")
 
-        chart_df = metadata["hourly_df"][["HORA", "PROPORCAO"]].copy()
-        chart_df["PERCENTUAL"] = np.round(chart_df["PROPORCAO"] * 100.0, 2)
-        chart_df = chart_df.set_index("HORA")
-        st.bar_chart(chart_df["PERCENTUAL"])
+        with col_g2:
+            st.subheader("Distribuicao da Malha por Nivel de Risco no Turno")
+            st.write(
+                f"Proporcao das **{str_total}** celulas exibidas (Res {target_res}) segundo a "
+                f"classificacao de criticidade para as **{hora_ref:02d}:00h** ({periodo})."
+            )
+            ordem_niveis = [
+                "Baixo / Residual",
+                "Moderado-Baixo",
+                "Medio (Incidencia Moderada)",
+                "Alto (Corredor de Atencao)",
+                "Critico (Hotspot Prioritario)",
+            ]
+            contagem_niveis = (
+                df_display["NIVEL_RISCO"]
+                .value_counts()
+                .reindex(ordem_niveis, fill_value=0)
+                .rename("Celulas_H3")
+            )
+            st.bar_chart(contagem_niveis, color="#b91c1c")
 
-        st.subheader("Hexagonos Prioritarios para Alocacao Operacional")
+        st.subheader("Zonas Prioritarias para Alocacao de Patrulhamento Ostensivo")
         cols_export = [
             "H3_INDEX",
+            "NIVEL_RISCO",
             "LATITUDE",
             "LONGITUDE",
             "ESCORE_BASE",
@@ -450,9 +790,10 @@ def main():
             "CRIMES_2023",
             "CLASSE_PREVISTA",
         ]
-        tabela_export = df_display[cols_export].copy()
+        tabela_export = df_display.sort_values("ESCORE_HORARIO", ascending=False)[cols_export].copy()
         tabela_export = tabela_export.rename(columns={
             "H3_INDEX": "Hexagono_H3",
+            "NIVEL_RISCO": "Nivel_de_Risco",
             "LATITUDE": "Latitude",
             "LONGITUDE": "Longitude",
             "ESCORE_BASE": "Escore_Base_Semanal",
@@ -466,17 +807,17 @@ def main():
 
         csv_data = tabela_export.to_csv(index=False).encode("utf-8")
         st.download_button(
-            label="Baixar Relatorio de Risco em CSV",
+            label="Baixar Relatorio Operacional de Risco em CSV",
             data=csv_data,
             file_name=f"relatorio_risco_sp_semana_{semana_num}_hora_{hora_ref:02d}.csv",
             mime="text/csv",
         )
 
     with aba_consulta:
-        st.subheader("Consulta Pontual por Coordenada Geografica")
+        st.subheader("Inspecao Pontual por Coordenada Geografica (WGS84)")
         st.write(
             "Informe a latitude e a longitude para converter o ponto no identificador hexagonal "
-            "correspondente (Uber H3 resolucao 9) e verificar o escore estatistico estimado."
+            "correspondente (Uber H3 resolucao 9) e inspecionar a curva de risco ao longo das 24 horas."
         )
 
         locais_predefinidos = {
@@ -521,7 +862,7 @@ def main():
             st.error(
                 "As coordenadas informadas estao fora dos limites geograficos do Estado de Sao Paulo "
                 "(Latitude entre -25.5 e -19.5, Longitude entre -53.5 e -44.0). "
-                "O modelo baseline opera exclusivamente sobre celulas do Estado de Sao Paulo."
+                "O modelo opera exclusivamente sobre celulas do Estado de Sao Paulo."
             )
         else:
             res_consulta = query_location(
@@ -541,7 +882,7 @@ def main():
                 st.warning(
                     "Aviso de dominio estatistico: Este hexagono H3 nao possui registros de furtos ou "
                     "roubos de veiculos no ano de 2023. Celulas sem historico no periodo base encontram-se "
-                    "fora do dominio amostral do modelo baseline treinado."
+                    "fora do dominio amostral do modelo treinado."
                 )
 
                 m1, m2, m3, m4 = st.columns(4)
@@ -549,11 +890,6 @@ def main():
                 m2.metric(f"Risco Horario ({hora_ref:02d}h)", "0.0000 (Sem historico)")
                 m3.metric("Percentil Estadual", "0.0% (Fora do dominio)")
                 m4.metric("Ocorrencias em 2023", f"{res_consulta['crimes_2023']}")
-
-                st.info(
-                    "Classificacao Prevista: Sem ocorrencias registradas em 2023. "
-                    "Esta celula territorial nao possui historico de criminalidade veicular na base de treino."
-                )
             else:
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("Escore Base Semanal", f"{res_consulta['score_base']:.4f}")
@@ -567,6 +903,9 @@ def main():
                     f"(limiar decisorio padrao 0.50)."
                 )
 
+            therm_c = get_thermal_color(res_consulta["score_hourly"], 0.0, 1.0)
+            nivel_ponto = classify_risk_tier(pd.Series([res_consulta["score_hourly"]])).iloc[0]
+
             df_single_point = pd.DataFrame([{
                 "H3_INDEX": h3_cell,
                 "LATITUDE": res_consulta["center_lat"],
@@ -577,88 +916,63 @@ def main():
                 "CRIMES_2023": res_consulta["crimes_2023"],
                 "CLASSE_PREVISTA": res_consulta["classe_prevista"],
                 "HORA_SELECIONADA": hora_ref,
+                "NIVEL_RISCO": nivel_ponto,
                 "COR_R": res_consulta["color"][0],
                 "COR_G": res_consulta["color"][1],
                 "COR_B": res_consulta["color"][2],
-                "COR_A": res_consulta["color"][3],
+                "COR_A": max(res_consulta["color"][3], 180),
+                "COR_TERM_R": therm_c[0],
+                "COR_TERM_G": therm_c[1],
+                "COR_TERM_B": therm_c[2],
+                "COR_TERM_A": max(therm_c[3], 180) if res_consulta["in_domain_2023"] else 160,
                 "ELEVACAO": 500.0,
             }])
 
+            camada_ponto = (
+                "Malha Hexagonal Quente e Frio (Azul a Vermelho)"
+                if "Quente e Frio" in tipo_camada
+                else "Malha Hexagonal Termica (Sem Bordas Azuis)"
+            )
             single_deck = build_pydeck_map(
                 df_points=df_single_point,
                 center_lat=res_consulta["center_lat"],
                 center_lon=res_consulta["center_lon"],
                 zoom=14.0,
-                tipo_camada="Malha Hexagonal H3 (Quente e Frio)",
+                tipo_camada=camada_ponto,
                 is_3d=False,
                 map_theme=map_theme,
             )
             st.pydeck_chart(single_deck, use_container_width=True)
 
             if res_consulta["in_domain_2023"]:
-                st.subheader("Curva de Risco Estimado ao Longo das 24 Horas para esta Celula")
+                st.subheader("Curva Diurna de Risco Estimado (24 Horas) para esta Celula")
                 df_curve = pd.DataFrame(res_consulta["hourly_curve"]).set_index("HORA")
-                st.line_chart(df_curve["ESCORE_AJUSTADO"])
+                st.line_chart(df_curve["ESCORE_AJUSTADO"], color="#ea580c")
 
     with aba_modelo:
-        st.subheader("Documentacao Tecnica do Modelo Baseline")
+        st.subheader("Documentacao Tecnica e Evolucao na Sprint 4")
         st.write(
-            "O modelo em producao e o artefato preditivo desenvolvido e congelado na Sprint 2, "
-            "projetado como baseline comparativo para estimativa de risco de furtos e roubos de veiculos."
+            "O sistema combina o artefato preditivo baseline (RandomForestClassifier) com indexacao "
+            "espacial hierarquica multi-resolucao Uber H3 e modulacao empirica por turnos operacionais."
         )
 
         st.markdown(
             """
-            **Especificacoes do Modelo**
-            - **Algoritmo:** RandomForestClassifier (scikit-learn 1.9.0)
+            **Evolucoes Implementadas na Sprint 4**
+            - **Seletor de Turnos Policiais Operacionais:** Atalhos taticos diretos (Madrugada, Manha, Tarde e Noite/Pico Critico) validados no ciclo Lean Startup para apoiar o planejamento de rondas.
+            - **Calibracao Espaco-Temporal Sem Saturacao:** Integracao entre a probabilidade semanal do modelo Random Forest, a densidade empirica logaritmica de sinistros (`CRIMES_2023`) e o fator multiplicativo horario da SSP-SP, eliminando a saturacao em 1,0 e destacando seletivamente os verdadeiros hotspots (~4% a 9% da malha no pico noturno).
+            - **Renderizacao Hibrida Multi-Resolucao (H3 Res 7, 8 e 9):** Combina mancha termica continua de alta densidade (Res 9) sobre zonas poligonais H3 suaves (Res 8) sem bordas azuis, preservando nitidez e inspecao interativa em qualquer nivel de zoom.
+
+            **Especificacoes do Artefato Baseline**
+            - **Algoritmo:** RandomForestClassifier (scikit-learn)
             - **Hiperparametros:** n_estimators=50, max_depth=5, class_weight='balanced', random_state=42
             - **Artefato Serializado:** `models/baseline.joblib`
             - **Atributos Preditivos (Features):**
-              1. `H3_CODE`: Codigo ordinal associado a posicao do identificador hexagonal na lista ordenada de celulas H3 unicas do Estado de Sao Paulo.
-              2. `SEMANA_NUM`: Numero da semana do ano correspondente a data de analise (padrao strftime '%U', de 0 a 53, semana com inicio aos domingos).
-            - **Variavel Alvo (Target):** Variavel binaria (`ALVO`), indicando a ocorrencia de pelo menos um furto ou roubo de veiculo no par hexagono-semana.
-            - **Particionamento dos Dados:** Divisao temporal com 80% dos dados para treino e 20% para teste, preservando a cronologia historica e evitando vazamento de dados.
-
-            **Metricas de Desempenho no Conjunto de Teste**
-            - **Area sob a Curva ROC (ROC-AUC):** 0,617
-            - **Classe 1 (Com Ocorrencia):**
-              - Precisao: 0,08
-              - Revocacao (Recall): 0,50
-              - F1-Score: 0,14
-            - **Acuracia Geral:** 0,67
-
-            **Modelagem Temporal e Analise Horaria**
-            O modelo central opera na granulometria temporal semanal, capturando a sazonalidade ampla e o comportamento base de cada quadrante espacial. A analise horaria integrada no painel combina a probabilidade predita semanal com a densidade de distribuicao temporal calculada a partir de 269.403 ocorrencias georreferenciadas da Secretaria de Seguranca Publica do Estado de Sao Paulo (SSP-SP) registradas em 2023. O fator multiplicativo resultante reflete os picos noturnos de ocorrencias (maximo entre 19h e 22h) e as janelas de menor incidencia na madrugada.
-
-            **Limitacoes Conhecidas do Baseline**
-            1. **Discretizacao Categorica:** O atributo H3_CODE trata o identificador hexagonal como variavel categorica enumerada, sem representacao explicita de distancias geograficas contiguas entre celulas vizinhas.
-            2. **Forte Desbalanceamento Amostral:** Devido a dispersao geografica da criminalidade veicular, a maioria dos pares hexagono-semana nao registra crimes, impactando a precisao da classe minoritaria.
-            3. **Delimitacao do Dominio Espacial:** Hexagonos sem registros historicos em 2023 estao fora do dominio estatistico do modelo baseline.
-            4. **Variaveis Exogenas:** O baseline nao contempla informacoes de iluminacao publica, cameras de monitoramento, fluxo de trafego ou pontos de interesse comercial, sendo indicado como marco de comparacao para modelos complexos subsequentes.
+              1. `H3_CODE`: Codigo ordinal associado a posicao do identificador hexagonal na lista ordenada de 30.977 celulas H3 unicas do Estado de Sao Paulo.
+              2. `SEMANA_NUM`: Numero da semana do ano correspondente a data de analise (padrao strftime '%U', de 0 a 53).
+            - **Metricas no Conjunto de Teste Temporal (80/20):** ROC-AUC = 0,617 | Recall (Classe 1) = 0,50 | Acuracia = 0,67.
             """
         )
-
-    st.markdown("---")
-    st.subheader("Descricao do Funcionamento do Sistema")
-    st.write(
-        "Esta aplicacao opera como um sistema de apoio a decisao policial estruturado em seis etapas "
-        "interconectadas:\n\n"
-        "1. **Captura dos Parametros Espaco-Temporais:** O usuario define a data e o horario desejados, "
-        "alem de filtros de densidade e polos regionais no Estado de Sao Paulo.\n"
-        "2. **Indexacao Espacial Hierarquica:** As coordenadas geograficas sao mapeadas para celulas "
-        "hexagonais discretas no sistema Uber H3 na resolucao 9 (aresta aproximada de 174 metros e area de ~0,1 km²), "
-        "permitindo granularidade tatica compativel com o raio de atuacao de patrulhas ostensivas.\n"
-        "3. **Codificacao Deterministica de Atributos:** O identificador H3 e convertido no indice ordinal "
-        "H3_CODE compativel com o treino original, e a data e decomposta no numero sequencial da semana "
-        "(SEMANA_NUM).\n"
-        "4. **Inferencia de Probabilidade pelo Modelo:** O classificador Random Forest processa os "
-        "atributos e infere a probabilidade de ocorrencia de furto ou roubo de veiculo para cada celula.\n"
-        "5. **Modulacao Temporal Horaria:** O escore probabilistico semanal e ponderado pelo perfil "
-        "horario empirico consolidado da SSP-SP (2023), modulando a criticidade de acordo com a hora do dia.\n"
-        "6. **Sintese Geoespacial em Gradiente Termico:** Os resultados sao renderizados em mapa interativo "
-        "Pydeck utilizando a paleta termica quente e frio (azul para risco reduzido e vermelho para risco critico), "
-        "viabilizando a priorizacao imediata de recursos operacionais e a exportacao de relatorios tabulares em CSV."
-    )
 
 
 if __name__ == "__main__":
