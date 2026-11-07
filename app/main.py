@@ -198,17 +198,40 @@ def main():
         semana_num = date_to_week_number(data_ref)
         st.info(f"Semana correspondente no ano: {semana_num}")
 
+        turno_op = st.selectbox(
+            "Turno Policial Operacional (Atalho Rapido)",
+            options=[
+                "Personalizado (Ajuste via Slider)",
+                "Turno 1 - Madrugada (00h as 06h)",
+                "Turno 2 - Manha (06h as 12h)",
+                "Turno 3 - Tarde (12h as 18h)",
+                "Turno 4 - Noite (18h as 24h - Pico Critico)",
+            ],
+            index=0,
+            help="Atalho operacional validado no ciclo Lean Startup para rapida alocacao de equipes de ronda.",
+        )
+        hora_default = 20
+        if "Madrugada" in turno_op:
+            hora_default = 3
+        elif "Manha" in turno_op:
+            hora_default = 9
+        elif "Tarde" in turno_op:
+            hora_default = 15
+        elif "Noite" in turno_op:
+            hora_default = 21
+
         hora_ref = st.slider(
             "Horario de analise (0h a 23h)",
             min_value=0,
             max_value=23,
-            value=20,
+            value=hora_default,
             step=1,
-            help="Modula a probabilidade semanal pelo perfil empírico das 24 horas do dia na SSP-SP.",
+            help="Modula a probabilidade semanal pelo perfil empirico das 24 horas do dia na SSP-SP.",
         )
         periodo = get_periodo_do_dia(hora_ref)
         fator_hora = metadata["hourly_factors"].get(hora_ref, 1.0)
-        st.caption(f"Periodo: {periodo} | Fator historico SSP-SP: {fator_hora:.2f}x da media")
+        severidade_turno = "Critico (Alto Risco Noturno)" if fator_hora >= 1.20 else ("Moderado" if fator_hora >= 0.80 else "Baixo / Reduzido")
+        st.caption(f"Periodo: {periodo} | Fator historico SSP-SP: {fator_hora:.2f}x ({severidade_turno})")
 
         st.markdown("---")
         st.header("Configuracao do Mapa")
@@ -313,11 +336,12 @@ def main():
         else:
             df_display = df_preds
 
-        c1, c2, c3, c4 = st.columns(4)
+        c1, c2, c3, c4, c5 = st.columns(5)
         c1.metric("Pontos Exibidos no Mapa", f"{len(df_display):,}".replace(",", "."))
         c2.metric("Total de Celulas Monitoradas", f"{metadata['n_hexagons']:,}".replace(",", "."))
-        c3.metric("Semana e Hora Selecionadas", f"Semana {semana_num} | {hora_ref:02d}:00h")
-        c4.metric("Fator Temporal Horario", f"{fator_hora:.2f}x")
+        c3.metric("Semana e Hora", f"Semana {semana_num} | {hora_ref:02d}:00h")
+        c4.metric("Fator Temporal", f"{fator_hora:.2f}x")
+        c5.metric("Nivel do Turno", severidade_turno.split(" ")[0])
 
         st.markdown(
             """

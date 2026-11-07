@@ -57,7 +57,7 @@ def date_to_week_number(date_val: Any) -> int:
     return int(date_val.strftime("%U"))
 
 
-def get_heat_color(val: float, min_val: float, max_val: float, alpha: int = 190) -> List[int]:
+def get_heat_color(val: float, min_val: float = 0.0, max_val: float = 1.0, alpha: int = 190) -> List[int]:
     if max_val <= min_val:
         v = 0.5
     else:
