@@ -10,6 +10,7 @@ from src.model_service import (
     SP_LAT_MIN,
     SP_LON_MAX,
     SP_LON_MIN,
+    aggregate_h3_dataframe,
     build_metadata,
     date_to_week_number,
     get_heat_color,
@@ -204,6 +205,18 @@ class TestModelService(unittest.TestCase):
         )
         self.assertTrue(np.allclose(df_direct["ESCORE_BASE"], df_cached["ESCORE_BASE"]))
         self.assertTrue(np.allclose(df_direct["ESCORE_HORARIO"], df_cached["ESCORE_HORARIO"]))
+
+    def test_aggregate_h3_dataframe(self):
+        df_preds = predict_all_hexagons(self.model, self.metadata, week_num=20, hour=20)
+        df_agg8 = aggregate_h3_dataframe(df_preds, target_res=8)
+        self.assertLess(len(df_agg8), len(df_preds))
+        self.assertIn("H3_INDEX", df_agg8.columns)
+        self.assertIn("LATITUDE", df_agg8.columns)
+        self.assertIn("ESCORE_HORARIO", df_agg8.columns)
+        self.assertIn("COR_R", df_agg8.columns)
+
+        df_agg9 = aggregate_h3_dataframe(df_preds, target_res=9)
+        self.assertEqual(len(df_agg9), len(df_preds))
 
 
 if __name__ == "__main__":

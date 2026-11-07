@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.model_service import (
     DEFAULT_HOURLY_PROFILE,
     SP_REGIONS,
+    aggregate_h3_dataframe,
     build_metadata,
     date_to_week_number,
     get_heat_color,
@@ -108,6 +109,8 @@ def build_pydeck_map(
             extruded=is_3d,
             elevation_scale=1.5 if is_3d else 0,
             get_elevation="ELEVACAO" if is_3d else "0",
+            coverage=0.92,
+            stroked=False,
             pickable=True,
             auto_highlight=True,
         )
@@ -115,7 +118,7 @@ def build_pydeck_map(
 
     if tipo_camada in ("Mapa de Calor Continuo (Densidade Quente/Frio)", "Camadas Combinadas (Hexagonos + Calor)"):
         heatmap_colors = [
-            [30, 60, 180, 150],
+            [30, 60, 180, 140],
             [0, 150, 255, 180],
             [0, 220, 200, 200],
             [250, 210, 0, 220],
@@ -127,9 +130,9 @@ def build_pydeck_map(
             data=df_points,
             get_position="[LONGITUDE, LATITUDE]",
             get_weight="ELEVACAO",
-            radius_pixels=15,
-            intensity=0.5,
-            threshold=0.1,
+            radius_pixels=45,
+            intensity=1.0,
+            threshold=0.18,
             color_range=heatmap_colors,
             pickable=True,
         )
@@ -244,10 +247,26 @@ def main():
         )
         regiao_params = SP_REGIONS[regiao_sel]
 
+        granularidade_opt = st.selectbox(
+            "Granularidade Espacial H3",
+            options=[
+                "Resolucao 8 (~460m - Bairros / Recomendada)",
+                "Resolucao 7 (~1,2 km - Macro / Visao Regional)",
+                "Resolucao 9 (~174m - Micro / Detalhamento Maximo)",
+            ],
+            index=0,
+            help="Reduz a granularidade espacial para eliminar o efeito pontilhado e gerar uma malha poligonal limpa e estavel em zoom.",
+        )
+        target_res = 8
+        if "Resolucao 7" in granularidade_opt:
+            target_res = 7
+        elif "Resolucao 9" in granularidade_opt:
+            target_res = 9
+
         filtro_densidade = st.selectbox(
             "Densidade de pontos exibidos",
             options=[
-                "Todos os 30.977 hexagonos do Estado de SP (Malha Completa)",
+                "Malha Completa da Regiao Selecionada",
                 "Top 15.000 maiores escores",
                 "Top 5.000 maiores escores",
                 "Top 2.500 maiores escores",
@@ -260,35 +279,26 @@ def main():
 
         n_top = metadata["n_hexagons"]
         score_min = 0.0
-        if filtro_densidade == "Todos os 30.977 hexagonos do Estado de SP (Malha Completa)":
-            n_top = metadata["n_hexagons"]
-        elif filtro_densidade == "Top 15.000 maiores escores":
-            n_top = 15000
-        elif filtro_densidade == "Top 5.000 maiores escores":
-            n_top = 5000
-        elif filtro_densidade == "Top 2.500 maiores escores":
-            n_top = 2500
-        elif filtro_densidade == "Personalizado via Slider":
+        if filtro_densidade == "Personalizado via Slider":
             n_top = st.slider(
                 "Quantidade de pontos",
                 min_value=500,
                 max_value=metadata["n_hexagons"],
-                value=metadata["n_hexagons"],
+                value=min(10000, metadata["n_hexagons"]),
                 step=500,
             )
         elif filtro_densidade == "Filtrar por escore minimo":
             score_min = st.slider("Escore minimo", 0.30, 0.90, 0.55, 0.05)
-            n_top = metadata["n_hexagons"]
 
         tipo_camada = st.radio(
             "Estilo da visualizacao termica",
             options=[
+                "Malha Hexagonal H3 (Quente e Frio)",
                 "Mapa de Calor Continuo (Densidade Quente/Frio)",
                 "Camadas Combinadas (Hexagonos + Calor)",
-                "Malha Hexagonal H3 (Quente e Frio)",
             ],
             index=0,
-            help="Renderizacao em mapa de calor quente/frio continuo ou celulas hexagonais.",
+            help="Renderizacao em celulas hexagonais H3 poligonais ou mapa de calor continuo suave.",
         )
 
         mapa_3d = st.checkbox("Visualizacao 3D (Elevacao por risco)", value=False)
@@ -312,7 +322,7 @@ def main():
     with aba_mapa:
         st.subheader("Mapa Geoespacial de Risco Criminal - Estado de Sao Paulo")
         st.write(
-            "Visualizacao da malha de risco criminal dividida em celulas Uber H3 (resolucao 9). "
+            f"Visualizacao da malha de risco criminal dividida em celulas Uber H3 (resolucao {target_res}). "
             "A paleta termica quente e frio mapeia os indices estatisticos modulados pelo horario: "
             "tons azuis indicam menor criticidade relativa, tons amarelos representam risco intermediario "
             "e tons vermelhos destacam as zonas de concentracao de furtos e roubos de veiculos."
@@ -326,19 +336,29 @@ def main():
             base_scores=base_scores,
         )
 
+        if target_res < 9:
+            df_preds = aggregate_h3_dataframe(df_preds, target_res=target_res)
+
+        total_cells = len(df_preds)
         if filtro_densidade == "Filtrar por escore minimo":
             df_display = df_preds[df_preds["ESCORE_BASE"] >= score_min].copy()
             if df_display.empty:
                 st.warning("Nenhum hexagono atende ao limiar de escore especificado. Exibindo os 500 maiores.")
-                df_display = df_preds.sort_values("ESCORE_BASE", ascending=False).head(500).copy()
-        elif n_top < metadata["n_hexagons"]:
-            df_display = df_preds.sort_values("ESCORE_HORARIO", ascending=False).head(n_top).copy()
+                df_display = df_preds.sort_values("ESCORE_BASE", ascending=False).head(min(500, total_cells)).copy()
+        elif filtro_densidade == "Top 15.000 maiores escores":
+            df_display = df_preds.sort_values("ESCORE_HORARIO", ascending=False).head(min(15000, total_cells)).copy()
+        elif filtro_densidade == "Top 5.000 maiores escores":
+            df_display = df_preds.sort_values("ESCORE_HORARIO", ascending=False).head(min(5000, total_cells)).copy()
+        elif filtro_densidade == "Top 2.500 maiores escores":
+            df_display = df_preds.sort_values("ESCORE_HORARIO", ascending=False).head(min(2500, total_cells)).copy()
+        elif filtro_densidade == "Personalizado via Slider":
+            df_display = df_preds.sort_values("ESCORE_HORARIO", ascending=False).head(min(n_top, total_cells)).copy()
         else:
             df_display = df_preds
 
         c1, c2, c3, c4, c5 = st.columns(5)
-        c1.metric("Pontos Exibidos no Mapa", f"{len(df_display):,}".replace(",", "."))
-        c2.metric("Total de Celulas Monitoradas", f"{metadata['n_hexagons']:,}".replace(",", "."))
+        c1.metric("Pontos no Mapa", f"{len(df_display):,}".replace(",", "."))
+        c2.metric(f"Celulas H3 (Res {target_res})", f"{total_cells:,}".replace(",", "."))
         c3.metric("Semana e Hora", f"Semana {semana_num} | {hora_ref:02d}:00h")
         c4.metric("Fator Temporal", f"{fator_hora:.2f}x")
         c5.metric("Nivel do Turno", severidade_turno.split(" ")[0])
@@ -553,7 +573,7 @@ def main():
 
         st.markdown(
             """
-            ### Especificacoes do Modelo
+            **Especificacoes do Modelo**
             - **Algoritmo:** RandomForestClassifier (scikit-learn 1.9.0)
             - **Hiperparametros:** n_estimators=50, max_depth=5, class_weight='balanced', random_state=42
             - **Artefato Serializado:** `models/baseline.joblib`
@@ -563,7 +583,7 @@ def main():
             - **Variavel Alvo (Target):** Variavel binaria (`ALVO`), indicando a ocorrencia de pelo menos um furto ou roubo de veiculo no par hexagono-semana.
             - **Particionamento dos Dados:** Divisao temporal com 80% dos dados para treino e 20% para teste, preservando a cronologia historica e evitando vazamento de dados.
 
-            ### Metricas de Desempenho no Conjunto de Teste
+            **Metricas de Desempenho no Conjunto de Teste**
             - **Area sob a Curva ROC (ROC-AUC):** 0,617
             - **Classe 1 (Com Ocorrencia):**
               - Precisao: 0,08
@@ -571,10 +591,10 @@ def main():
               - F1-Score: 0,14
             - **Acuracia Geral:** 0,67
 
-            ### Modelagem Temporal e Analise Horaria
+            **Modelagem Temporal e Analise Horaria**
             O modelo central opera na granulometria temporal semanal, capturando a sazonalidade ampla e o comportamento base de cada quadrante espacial. A analise horaria integrada no painel combina a probabilidade predita semanal com a densidade de distribuicao temporal calculada a partir de 269.403 ocorrencias georreferenciadas da Secretaria de Seguranca Publica do Estado de Sao Paulo (SSP-SP) registradas em 2023. O fator multiplicativo resultante reflete os picos noturnos de ocorrencias (maximo entre 19h e 22h) e as janelas de menor incidencia na madrugada.
 
-            ### Limitacoes Conhecidas do Baseline
+            **Limitacoes Conhecidas do Baseline**
             1. **Discretizacao Categorica:** O atributo H3_CODE trata o identificador hexagonal como variavel categorica enumerada, sem representacao explicita de distancias geograficas contiguas entre celulas vizinhas.
             2. **Forte Desbalanceamento Amostral:** Devido a dispersao geografica da criminalidade veicular, a maioria dos pares hexagono-semana nao registra crimes, impactando a precisao da classe minoritaria.
             3. **Delimitacao do Dominio Espacial:** Hexagonos sem registros historicos em 2023 estao fora do dominio estatistico do modelo baseline.
