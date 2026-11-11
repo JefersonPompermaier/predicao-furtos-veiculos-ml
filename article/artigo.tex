@@ -3,14 +3,15 @@
 \usepackage{sbc-template}
 \usepackage{graphicx,url}
 \usepackage[utf8]{inputenc}
-\usepackage[brazil]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[brazilian]{babel}
 
      
 \sloppy
 
 \title{Previsão e mapeamento de furtos e roubos de veículos}
 
-\author{Alexnsadro Lazzaretti\inst{1}, Jeferson Solforoso Pompermaier\inst{2},
+\author{Alexsandro Lazzaretti\inst{1}, Jeferson Solforoso Pompermaier\inst{1},\\
 Murilo Gemi De Carli\inst{1} }
 
 
@@ -21,11 +22,11 @@ Murilo Gemi De Carli\inst{1} }
 \maketitle
 
 \begin{abstract}
-Public security in urban centers faces significant challenges, with vehicle thefts and robberies being offenses of high socio-economic impact. Despite the growing availability of open criminal data, there is a lack of integrated tools that transform these raw records into actionable intelligence. To mitigate this problem, this article describes the planning and development of a technological solution comprising a Machine Learning pipeline and an dashboard. The project, developed within the scope of the Project Planning and Management course at the Federal University of Fronteira Sul (UFFS), aims to predict and spatially map crime hotspots for vehicle offenses. The applied methodology encompassed data collection and preprocessing, the training of predictive models to identify spatio-temporal patterns, and integration with geoprocessing techniques. As a result, a visual and dynamic platform was structured, facilitating the understanding of criminal incidence, strategically assisting the preventive allocation of police resources, and supporting evidence-based decision-making.
+This paper presents a machine learning pipeline and a Streamlit dashboard for mapping vehicle theft and robbery risk in São Paulo. Using public records from 2019--2023, the solution combines H3 spatial indexing, weekly Random Forest classification and empirical hourly modulation. Evaluation on the 2023 temporal holdout yielded a ROC-AUC of 0.7358, recall of 0.6943 and precision of 0.0724 for the occurrence class. Sprint 4 expanded the historical dataset and introduced operational shift shortcuts and multiresolution maps. The results demonstrate technical integration, while low precision and unvalidated map scores limit operational interpretation.
 \end{abstract}
 
 \begin{resumo}
-A segurança pública em centros urbanos enfrenta desafios significativos, sendo os furtos e roubos de veículos infrações de alto impacto socioeconômico. Apesar da crescente disponibilidade de dados criminais abertos, há uma carência de ferramentas integradas que transformem esses registros brutos em inteligência acionável. Para mitigar esse problema, este artigo descreve o planejamento e o desenvolvimento de uma solução tecnológica composta por um \textit{pipeline} de \textit{Machine Learning} e um \textit{dashboard}. O projeto, desenvolvido no contexto da disciplina de Planejamento e Gestão de Projetos da Universidade Federal da Fronteira Sul (UFFS), tem como objetivo prever e mapear espacialmente manchas criminais (\textit{hotspots}) de delitos veiculares. A metodologia aplicada abrangeu a coleta e o pré-processamento de dados, o treinamento de modelos preditivos para identificação de padrões espaço-temporais e a integração com técnicas de geoprocessamento. Como resultado, estruturou-se uma plataforma visual e dinâmica que facilita a compreensão da incidência criminal, auxiliando estrategicamente a alocação preventiva de recursos policiais e apoiando a tomada de decisão baseada em evidências.
+Este artigo apresenta um \textit{pipeline} de aprendizado de máquina e um \textit{dashboard} Streamlit para mapear o risco de furtos e roubos de veículos em São Paulo. A solução utiliza registros públicos de 2019--2023, indexação espacial H3, classificação semanal com Random Forest e modulação horária empírica. No teste temporal de 2023, obtiveram-se ROC-AUC de 0,7358, revocação de 0,6943 e precisão de 0,0724 para a classe com ocorrência. A Sprint 4 ampliou a base histórica e incorporou atalhos de turnos e mapas multirresolução. Os resultados demonstram integração técnica, com limitações de precisão e de validação dos escores apresentados.
 \end{resumo}
 
 
@@ -121,6 +122,7 @@ O processo de desenvolvimento deste projeto foi estruturado segundo o modelo de 
     \item \textbf{Sprint 1 -- Preparação de Dados (Fase 2 do CRISP-ML(Q)):} Envolveu o desenvolvimento de rotinas automatizadas para extração, limpeza e consolidação dos microdados criminais, além da aplicação de técnicas de geoprocessamento e indexação espacial (H3), visando à estruturação de atributos consumíveis por algoritmos preditivos.
     \item \textbf{Sprint 2 -- Engenharia e Avaliação do Modelo (Fases 3 e 4 do CRISP-ML(Q)):} Focou na construção do \textit{baseline} empregando o modelo \textit{Random Forest Classifier}. A validação priorizou métricas adequadas para contextos de desbalanceamento de classes, como F1-Score e ROC-AUC, estabelecendo o limite de qualidade empírico exigido para a aprovação do modelo inicial.
     \item \textbf{Sprint 3 -- Implantação do Modelo (Fase 5 do CRISP-ML(Q)):} O modelo treinado foi integrado a uma aplicação web interativa (MVP), encapsulando a complexidade analítica e fornecendo uma interface de usuário (\textit{dashboard}) para a visualização de mapas de calor e estimativas de risco criminal em ambiente de produção em nuvem.
+    \item \textbf{Sprint 4 -- Evolução e Reavaliação (Fases 2 a 5 do CRISP-ML(Q)):} A preparação dos dados e o treinamento foram ampliados para a janela histórica de 2019 a 2023. A iteração também aperfeiçoou a apresentação dos escores, a agregação espacial e os controles operacionais do MVP. Os resultados e as limitações dessa versão são analisados nas seções seguintes, distinguindo a avaliação do classificador da interpretação dos mapas.
 \end{itemize}
 
 A Fase 6 do CRISP-ML(Q), referente ao Monitoramento e Manutenção contínua do modelo para mitigação de fenômenos como o \textit{concept drift}, excede o escopo delimitado para o MVP atual, restando como recomendação arquitetural para futuras iterações e aprimoramentos do \textit{pipeline}.
@@ -154,7 +156,116 @@ As decisões de design foram orientadas pela necessidade de equilibrar rigor ana
 
 Em conjunto, essas escolhas evitam complexidade arquitetural desnecessária para a fase atual do projeto, sem impedir extensões posteriores. O projeto pode evoluir, por exemplo, por meio da inclusão de novas variáveis contextuais, comparação com outros classificadores, ajuste da resolução H3, persistência dos resultados em banco de dados ou separação da inferência em um serviço independente. Assim, a arquitetura atual deve ser entendida como uma base funcional e extensível, adequada ao objetivo de validar o MVP e estabelecer um ponto de partida técnico para novas iterações.
 
-\section{Referências}
+\section{Resultados}
+\label{sec:resultados}
+
+\subsection{Consolidação da base e protocolo de avaliação}
+A Sprint 4 ampliou o processamento utilizado no MVP, anteriormente concentrado em 2023, para a janela de 2019 a 2023. O \textit{pipeline} implementado em \texttt{src/train\_pipeline.py} automatiza a leitura dos arquivos, a construção do perfil horário, a agregação semanal em células H3 de resolução 9 e o treinamento do classificador. A documentação da execução registra 119 arquivos e 1.200.478 registros brutos. A conferência dos artefatos processados versionados confirma 1.059.218 ocorrências georreferenciadas, distribuídas em 55.970 células e 265 identificadores de ano e semana. O perfil horário contém 1.081.817 registros com horário válido; esse total difere do espacial porque utiliza um critério próprio de validade, sem exigir coordenadas válidas.
+
+O painel armazenado contém 503.478 pares célula--semana com pelo menos uma ocorrência. Para treinar e avaliar o modelo, o algoritmo expande esse painel para o produto cartesiano entre as células e as semanas observadas, atribuindo classe 0 às combinações ausentes e classe 1 às combinações com registro. Isso resulta em 14.832.050 observações. Portanto, a classe negativa representa ausência de ocorrência \emph{registrada} naquela combinação, e não uma garantia de ausência de crime.
+
+A ordenação das semanas antes da divisão preserva a sequência temporal: as primeiras 212 semanas, de \texttt{2019-00} a \texttt{2022-52}, compõem o treino; as últimas 53, de \texttt{2023-01} a \texttt{2023-53}, compõem o teste. São 11.865.640 observações de treino e 2.966.410 de teste. A numeração semanal segue \texttt{strftime('\%U')}, com início no domingo. O teste possui 108.017 observações positivas, equivalentes a 3,64\% do conjunto, o que caracteriza forte desbalanceamento.
+
+O artefato avaliado é um \textit{RandomForestClassifier} com 50 árvores, profundidade máxima 5, ponderação \texttt{class\_weight='balanced'} e semente 42. As entradas são \texttt{H3\_CODE}, índice ordinal da célula na lista ordenada de identificadores, e \texttt{SEMANA\_NUM}, número da semana do ano. Não são utilizadas contagens futuras como atributos do classificador. O arquivo exportado com compressão ocupa aproximadamente 1,60 MiB.
+
+\subsection{Desempenho do classificador}
+Os resultados da Tabela~\ref{tab:metricas-sprint4} foram recalculados a partir do modelo exportado e do painel processado, reconstruindo o mesmo recorte temporal do treinamento. A conferência não realiza novo treinamento nem ajusta hiperparâmetros sobre o teste. As métricas de precisão, revocação e F1 utilizam limiar de decisão 0,50; ROC-AUC e precisão média utilizam os escores contínuos.
+
+\begin{table}[htbp]
+\centering
+\caption{Avaliação temporal do classificador no conjunto de teste de 2023.}
+\label{tab:metricas-sprint4}
+\begin{tabular}{lr}
+\hline
+\textbf{Métrica} & \textbf{Valor} \\
+\hline
+ROC-AUC & 0,7358 \\
+Precisão média (AP) & 0,0946 \\
+Acurácia & 0,6651 \\
+Precisão da classe 1 & 0,0724 \\
+Revocação da classe 1 & 0,6943 \\
+F1 da classe 1 & 0,1312 \\
+Prevalência da classe 1 & 0,0364 \\
+\hline
+\end{tabular}
+\end{table}
+
+A matriz de confusão da Tabela~\ref{tab:confusao-sprint4} explicita o custo dessa configuração: o modelo identifica 74.996 combinações positivas, mas produz 960.378 falsos positivos. A revocação de 69,43\% significa que o classificador recupera essa proporção das combinações célula--semana com ocorrência registrada no teste. A precisão de 7,24\% indica que apenas essa parcela das classificações positivas corresponde a uma combinação efetivamente positiva. Esses valores referem-se a unidades espaciais e temporais agregadas, não à identificação de veículos ou de indivíduos.
+
+\begin{table}[htbp]
+\centering
+\caption{Matriz de confusão no teste temporal, com limiar 0,50.}
+\label{tab:confusao-sprint4}
+\begin{tabular}{lrr}
+\hline
+ & \textbf{Predito: sem ocorrência} & \textbf{Predito: com ocorrência} \\
+\hline
+Real: sem ocorrência & 1.898.015 & 960.378 \\
+Real: com ocorrência & 33.021 & 74.996 \\
+\hline
+\end{tabular}
+\end{table}
+
+O notebook de modelagem registra os mesmos valores arredondados de ROC-AUC, precisão e revocação destacados na documentação, mas apresenta suportes de classe diferentes dos obtidos na reconstrução do teste com o painel atual. Por consistência, este artigo utiliza os valores recalculados dos artefatos versionados. O procedimento e os resultados completos estão disponíveis, respectivamente, em \url{article/verificar_resultados.py} e \url{article/metricas_sprint4.json}.
+
+\subsection{Melhorias implementadas no MVP}
+A evolução do MVP compreendeu mudanças na cobertura dos dados e na apresentação das estimativas. O mapa passou a utilizar o histórico consolidado de 2019--2023 e a permitir agregações das células de resolução 9 para as resoluções 8 e 7. O modo híbrido combina uma camada contínua de calor com polígonos H3 inspecionáveis; também estão disponíveis visualização tridimensional, seleção de regiões, filtros e exportação dos resultados em CSV.
+
+A escala de cores foi ajustada para representar escores menores em azul e maiores em vermelho. A agregação combina média, máximo e um ajuste de contraste, buscando evitar que a concentração de células urbanas torne toda uma região visualmente crítica. Esse ajuste é uma heurística de apresentação, e não uma calibração probabilística estimada em conjunto independente. Na visualização tridimensional, a camada contínua de calor é suprimida para evitar sobreposição inadequada com as colunas.
+
+O seletor de turnos oferece atalhos para madrugada, manhã, tarde e noite, preenchendo os horários de referência 03h, 09h, 15h e 21h, respectivamente. O usuário pode ajustar a hora individualmente. Assim, o turno selecionado representa um atalho para um horário, não uma estimativa acumulada das seis horas do período. O painel executivo apresenta quantitativos de células e faixas de escore; a consulta por coordenadas permite examinar uma célula e sua curva horária. O código também utiliza \textit{cache} para modelo, dados, metadados e inferência semanal, evitando recomputações em interações subsequentes. Não foi realizado um ensaio de latência que permita quantificar ganho de desempenho.
+
+Na verificação técnica da versão, os 25 testes automatizados existentes foram executados com sucesso. A suíte abrange integridade dos dados e atributos, limites dos escores, consistência entre consulta pontual e mapa, uso de inferências em \textit{cache}, agregação H3, composição das camadas visuais e estrutura da exportação CSV. Essa verificação não equivale a um teste completo da aplicação publicada no navegador.
+
+Como verificação do comportamento da escala, foi executado um cenário fixo com semana 42 e horário 20h sobre todo o domínio histórico. A Tabela~\ref{tab:resolucoes-sprint4} apresenta o número de células e a quantidade classificada na faixa visual crítica, definida por escore horário maior ou igual a 0,80. Esses números descrevem a saída da aplicação para esse cenário, sem medir acerto preditivo ou equivalência territorial entre resoluções.
+
+\begin{table}[htbp]
+\centering
+\caption{Saída do mapa para a semana 42 às 20h, por resolução H3.}
+\label{tab:resolucoes-sprint4}
+\begin{tabular}{rrrr}
+\hline
+\textbf{Resolução} & \textbf{Células} & \textbf{Células críticas} & \textbf{Percentual crítico} \\
+\hline
+9 & 55.970 & 832 & 1,49\% \\
+8 & 17.703 & 86 & 0,49\% \\
+7 & 6.084 & 8 & 0,13\% \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Discussão}
+
+\subsection{Interpretação das métricas e da evolução}
+O ROC-AUC de 0,7358 indica capacidade de discriminação superior à referência aleatória de 0,5 no recorte avaliado. Entretanto, esse resultado não equivale a uma taxa de acerto de 73,58\%. A precisão média de 0,0946, considerada junto à prevalência de 0,0364, complementa a análise do ordenamento em um cenário com poucos positivos. A baixa precisão no limiar 0,50 evidencia que a discriminação obtida ainda se traduz em grande volume de alertas incorretos, reforçando a importância da análise de precisão e revocação em bases desbalanceadas \cite{saito2015}.
+
+Um classificador que sempre previsse a classe 0 alcançaria aproximadamente 96,36\% de acurácia nesse teste, embora sua revocação para a classe 1 fosse nula. A acurácia menor do Random Forest, portanto, precisa ser interpretada em conjunto com sua capacidade de recuperar positivos e com o custo dos falsos alertas. A ponderação de classes faz parte dessa configuração e favorece uma solução que busca detectar a classe minoritária; o limiar empregado ainda não foi escolhido em função de uma capacidade real de patrulhamento.
+
+A ampliação da base demonstra evolução na cobertura histórica e na integração técnica. Contudo, não foi conduzido um experimento controlado que compare a versão anterior e a atual sobre o mesmo conjunto de teste e com o mesmo protocolo. Assim, não se atribui um ganho quantitativo de qualidade preditiva exclusivamente à inclusão dos anos adicionais. Da mesma forma, tornar o mapa mais seletivo ou legível não comprova, por si só, melhoria estatística do classificador.
+
+\subsection{Diferença entre classificação e escore do mapa}
+A avaliação da Tabela~\ref{tab:metricas-sprint4} corresponde exclusivamente à saída do Random Forest. O mapa utiliza um escore adicional: combina 22\% da saída do modelo, 58\% de uma transformação logarítmica da contagem histórica e 20\% do percentil dessa contagem. Em seguida, aplica um multiplicador derivado do perfil horário e limita o resultado ao intervalo de 0 a 1. Nas resoluções agregadas, aplica ainda a heurística de contraste descrita anteriormente.
+
+Por essa razão, as cores e os níveis apresentados no mapa devem ser interpretados como índices relativos de priorização exploratória. Um escore visual de 0,80 não representa uma probabilidade calibrada de 80\% de ocorrência. Os indicadores ROC-AUC e revocação do classificador não validam automaticamente esse escore combinado. Sua avaliação exigiria reconstruir as contagens e o perfil horário somente com dados disponíveis antes de cada período previsto e comparar o mapa resultante com ocorrências posteriores.
+
+A modulação horária emprega um perfil global comum às células. Portanto, permite variar a intensidade dos escores conforme a distribuição geral de horários, mas não aprende padrões horários específicos de cada bairro ou município. Além disso, a data informada à aplicação é convertida apenas em número da semana; o ano não integra os atributos do modelo. Datas de anos distintos com a mesma semana produzem a mesma inferência semanal de base, não uma projeção que incorpore a evolução anual da criminalidade.
+
+\section{Limitações}
+
+\subsection{Qualidade e cobertura dos dados}
+A solução depende de registros administrativos sujeitos a subnotificação, erros de preenchimento e diferenças na qualidade da geocodificação. Os filtros geográficos utilizam uma caixa delimitadora aproximada, sem recorte pelo polígono oficial do estado. O processamento atual também não implementa deduplicação por identificador de ocorrência. Consequentemente, os totais apresentados caracterizam os registros processados e não devem ser interpretados como uma contagem auditada de eventos únicos.
+
+O domínio espacial é composto apenas por células com histórico em algum momento entre 2019 e 2023. Áreas sem registro nessa janela não integram o universo de classificação; na consulta pontual, recebem indicação de ausência de histórico. Um escore zero nesse caso representa falta de suporte dos dados, não comprovação de segurança. A existência de 119 arquivos na ingestão, por sua vez, não certifica a completude de todas as combinações esperadas de mês e natureza criminal.
+
+\subsection{Validade temporal e generalização}
+A separação entre treino até 2022 e teste em 2023 evita misturar aleatoriamente observações dos dois períodos. Entretanto, a lista de células é definida com o painel de toda a janela, incluindo o ano de teste. Logo, a avaliação é condicionada a um domínio espacial conhecido retrospectivamente e não corresponde integralmente a uma implantação em que também o domínio é fixado apenas com o passado. O escore cartográfico utiliza contagens e perfil horário de toda a série, inclusive 2023, e não foi avaliado como previsão independente desse mesmo ano.
+
+O modelo utiliza somente duas variáveis, sem atributos explícitos de vizinhança, defasagens de ocorrência, população exposta ou frota de veículos. O código ordinal de H3 não constitui uma medida de distância geográfica. Há apenas um recorte temporal de teste, sem validação em janelas móveis ou intervalos de confiança. Tampouco foi estabelecida, nesta iteração, uma comparação experimental com outros classificadores. Os dados terminam em 2023, limitando a aplicação a períodos posteriores sujeitos a mudanças nos padrões criminais e no registro das ocorrências.
+
+\subsection{Uso operacional e alcance da validação}
+A baixa precisão da classe positiva impõe cautela no uso dos alertas, e os limiares visuais não foram otimizados segundo custos operacionais. O sistema constitui um MVP de apoio à análise: os resultados disponíveis não demonstram redução de crimes, melhoria de tempo de resposta ou efetividade de patrulhamento. Também não estabelecem validade causal entre a intensidade exibida no mapa e a necessidade de intervenção policial.
+
+Por fim, a atualização técnica e os testes automatizados verificam aspectos do funcionamento do artefato, mas não substituem avaliação de usabilidade e de utilidade em campo. Não são apresentados resultados de experimento operacional com usuários. O monitoramento contínuo, a avaliação de mudanças na distribuição dos dados e a análise de possíveis vieses territoriais permanecem necessários para qualquer uso posterior além da demonstração acadêmica.
 
 \begin{thebibliography}{99}
 
