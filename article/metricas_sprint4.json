@@ -1,0 +1,94 @@
+{
+  "artifact_source_commit": "4e81b6e39e804146ebe2a364720c0546e84c450a",
+  "artifact_sha256": {
+    "models/baseline.joblib": "75427569882a2cce2c8de5aa4c3155f85c5420d4d087017b63358dac63d515ce",
+    "data/SP/processed/painel_h3_semanal.csv": "a342f0e6e7d6b25a377496b789d14c915339af7a7a4f4fd821406fe0e52d9a88",
+    "data/SP/processed/perfil_horario.csv": "1c0f94ccfb9843a3cfb434943017d598f69551cba4e7238cd78ab6ad557ac606"
+  },
+  "positive_panel_rows": 503478,
+  "georeferenced_records": 1059218,
+  "h3_cells": 55970,
+  "weeks": 265,
+  "full_grid": 14832050,
+  "train_samples": 11865640,
+  "test_samples": 2966410,
+  "train_weeks": [
+    "2019-00",
+    "2022-52"
+  ],
+  "test_weeks": [
+    "2023-01",
+    "2023-53"
+  ],
+  "hourly_records": 1081817,
+  "roc_auc": 0.735753310358805,
+  "average_precision": 0.09464956679423034,
+  "accuracy": 0.6651174315081192,
+  "positive_prevalence": 0.03641337508975496,
+  "confusion_matrix": [
+    [
+      1898015,
+      960378
+    ],
+    [
+      33021,
+      74996
+    ]
+  ],
+  "classification_report": {
+    "0": {
+      "precision": 0.9828998527215443,
+      "recall": 0.6640147103634805,
+      "f1-score": 0.792585086865261,
+      "support": 2858393.0
+    },
+    "1": {
+      "precision": 0.07243372926111724,
+      "recall": 0.6942981197404112,
+      "f1-score": 0.13118172173823303,
+      "support": 108017.0
+    },
+    "accuracy": 0.6651174315081192,
+    "macro avg": {
+      "precision": 0.5276667909913308,
+      "recall": 0.6791564150519458,
+      "f1-score": 0.461883404301747,
+      "support": 2966410.0
+    },
+    "weighted avg": {
+      "precision": 0.9497467082614648,
+      "recall": 0.6651174315081192,
+      "f1-score": 0.7685011580452644,
+      "support": 2966410.0
+    }
+  },
+  "model_bytes": 1672946,
+  "resolution_scenario": {
+    "week": 42,
+    "hour": 20,
+    "results": {
+      "9": {
+        "cells": 55970,
+        "critical_cells": 832,
+        "critical_share": 0.014865106306950152
+      },
+      "8": {
+        "cells": 17703,
+        "critical_cells": 86,
+        "critical_share": 0.00485793368355646
+      },
+      "7": {
+        "cells": 6084,
+        "critical_cells": 8,
+        "critical_share": 0.0013149243918474688
+      }
+    }
+  },
+  "model_params": {
+    "n_estimators": 50,
+    "max_depth": 5,
+    "random_state": 42,
+    "class_weight": "balanced"
+  },
+  "evaluation_n_jobs": 1
+}

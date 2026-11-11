@@ -65,3 +65,12 @@ Thumbs.db
 data/SP/raw/*.xls
 data/SP/raw/*.csv
 *.zip
+
+# LaTeX compilation and local report verification
+article/*.aux
+article/*.log
+article/*.out
+article/*.toc
+article/*.synctex.gz
+article/artigo.pdf
+tmp/sprint4/
