@@ -1,7 +1,7 @@
-# Artigo — Sprint 4
+# Artigo — Sprint 5
 
-O arquivo `artigo.tex` contém o artigo incremental até a Sprint 4, incluindo
-Resultados, Discussão e Limitações. O PDF correspondente é
+O arquivo `artigo.tex` contém o artigo completo até a Sprint 5, incluindo
+Resultados, Discussão, Limitações, Trabalhos Futuros e Conclusão. O PDF correspondente é
 `Predição_de_furtos_e_roubos_de_veículos.pdf`.
 
 ## Compilar
@@ -45,3 +45,7 @@ de classe da saída armazenada no notebook de modelagem diferem desses valores.
 As métricas preditivas avaliam apenas o Random Forest. As contagens de células
 críticas descrevem a saída heurística do mapa, sem validar sua capacidade de
 prever ocorrências futuras.
+
+O protocolo e os números da Sprint 4 foram preservados na entrega final.
+Consulte [reprodução da entrega](../docs/REPRODUCAO.md) para preparar o ambiente,
+executar a aplicação e distinguir a verificação dos artefatos do novo treinamento.

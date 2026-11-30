@@ -8,6 +8,12 @@ Pipeline automatizado de engenharia de dados criminais e modelo de Machine Learn
 - Alexsandro Lazzaretti
 - Murilo Gemi De Carli
 
+## Executar e reproduzir
+
+Consulte o [guia de reprodução](docs/REPRODUCAO.md) para preparar o ambiente,
+executar testes, recalcular as métricas, abrir o Streamlit e reconstruir o treinamento.
+O [notebook final](notebooks/04_entrega_final.ipynb) reúne a verificação da entrega.
+
 ## Estrutura do repositório
 - `/article/`: Construção incremental do artigo científico (Introdução, Metodologia, Resultados).
 - `/data/`: Armazenamento de arquivos de dados brutos e pré-processados (fonte: SSP-SP).
@@ -68,3 +74,13 @@ Pipeline automatizado de engenharia de dados criminais e modelo de Machine Learn
 - **Treinamento sobre a Série Histórica Completa (2019–2023):** Pipeline automatizado ([src/train_pipeline.py](src/train_pipeline.py)) consolidando os 119 arquivos brutos mensais da SSP-SP (1.200.478 registros brutos; 1.059.218 ocorrências georreferenciadas válidas em 55.970 células H3 e 265 semanas; 1.081.817 registros no perfil horário consolidado), elevando o desempenho do artefato [models/baseline.joblib](models/baseline.joblib) para **ROC-AUC = 0,7358** (Recall Classe 1 = **0,69**).
 - **Melhorias no MVP (Aplicação Streamlit 4.0):** Mapa de Calor Híbrido na escala Quente e Frio (Azul para baixo risco a Vermelho para hotspots críticos) sobre malha H3 multi-resolução (Res 7, 8 e 9), seletor de turnos policiais operacionais (Madrugada, Manhã, Tarde e Noite/Pico Crítico) e painel executivo de KPIs: [app/main.py](app/main.py), [src/model_service.py](src/model_service.py) e [Aplicação em Nuvem](https://predicao-furtos-veiculos.streamlit.app/).
 - **Artigo Científico:** Inclusão de Resultados, Discussão e Limitações, com avaliação temporal do modelo exportado, análise dos falsos positivos e distinção entre o classificador e o escore visual do mapa: [LaTeX](article/artigo.tex), [PDF](article/Predição_de_furtos_e_roubos_de_veículos.pdf) e [instruções de reprodução](article/README.md).
+
+## Sprint 5 - Entrega Final
+
+**Objetivo:** Consolidar o produto, completar o artigo e preparar a apresentação final.
+
+- **Artigo completo:** [LaTeX](article/artigo.tex) e [PDF](article/Predição_de_furtos_e_roubos_de_veículos.pdf), com Trabalhos Futuros e Conclusão.
+- **Reprodução:** [guia](docs/REPRODUCAO.md), [ambiente de referência](requirements-reproducao.txt) e [notebook final](notebooks/04_entrega_final.ipynb).
+- **Apresentação:** [slides editáveis](docs/sprint5/apresentacao_final.pptx) e [roteiro de ensaio e demonstração](docs/sprint5/ROTEIRO.md).
+- **Release candidata:** [notas da versão](docs/sprint5/RELEASE_NOTES.md).
+- **Fechamento:** [controle de evidências e pendências](docs/sprint5/ENTREGA.md). Publicação da release, ensaio, apresentação e registro da participação dependem da conclusão dessas atividades; a preparação dos arquivos não comprova seu encerramento.
