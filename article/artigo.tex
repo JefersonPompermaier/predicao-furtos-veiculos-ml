@@ -267,6 +267,22 @@ A baixa precisão da classe positiva impõe cautela no uso dos alertas, e os lim
 
 Por fim, a atualização técnica e os testes automatizados verificam aspectos do funcionamento do artefato, mas não substituem avaliação de usabilidade e de utilidade em campo. Não são apresentados resultados de experimento operacional com usuários. O monitoramento contínuo, a avaliação de mudanças na distribuição dos dados e a análise de possíveis vieses territoriais permanecem necessários para qualquer uso posterior além da demonstração acadêmica.
 
+\section{Trabalhos Futuros}
+
+A próxima etapa experimental deve priorizar a validação temporal do fluxo completo. Para isso, propõe-se fixar o domínio espacial, as contagens históricas e o perfil horário apenas com registros disponíveis antes de cada período previsto, avaliando janelas temporais sucessivas. Esse protocolo permitirá comparar o Random Forest com referências simples, como persistência da incidência e ordenamento por frequência histórica, além de outros classificadores, sob o mesmo conjunto de teste. A avaliação deverá incluir precisão e revocação nas áreas mais bem classificadas, considerando diferentes limites de cobertura territorial e de capacidade de patrulhamento.
+
+Na engenharia de dados, recomenda-se auditar a cobertura mensal por natureza criminal, implementar deduplicação por identificador de ocorrência e substituir o filtro por caixa delimitadora pelo polígono oficial do estado. A incorporação de defasagens de ocorrência, atributos de vizinhança e medidas de exposição, como população e frota, poderá melhorar a representação do problema. Esses atributos deverão ser construídos respeitando a disponibilidade temporal das fontes, sem incorporar informações do período de teste.
+
+Para a aplicação, propõem-se avaliação de usabilidade com usuários, investigação de vieses territoriais e monitoramento de mudanças na distribuição dos dados. A escolha de limiares e eventual calibração de probabilidades deverá utilizar um conjunto de validação separado. A efetividade operacional exigirá um estudo específico, com critérios previamente definidos e comparação adequada, antes de qualquer conclusão sobre redução de crimes ou melhoria do patrulhamento.
+
+\section{Conclusão}
+
+O trabalho estruturou um artefato integrado de aquisição e tratamento de dados, representação espacial H3, classificação semanal e visualização interativa de furtos e roubos de veículos em São Paulo. O desenvolvimento incremental organizou o planejamento, a exploração dos dados, a construção do baseline e sua integração ao Streamlit, culminando na consolidação do código, dos resultados e da documentação para a entrega final.
+
+No teste temporal de 2023, o classificador apresentou ROC-AUC de 0,7358, revocação de 0,6943 e precisão de 0,0724 para a classe com ocorrência. Esses valores demonstram capacidade de discriminação no recorte avaliado, mas também um volume elevado de falsos positivos. O mapa acrescenta uma combinação heurística de histórico e modulação horária, cujos escores representam priorização exploratória e não probabilidades calibradas de eventos futuros.
+
+Assim, a contribuição alcançada consiste na integração técnica de um pipeline reproduzível a partir dos artefatos processados e de uma interface para exploração espacial e temporal dos registros. O objetivo de disponibilizar um MVP analítico foi atendido no escopo acadêmico; a utilidade em campo e o impacto sobre a segurança pública permanecem questões empíricas em aberto. O protocolo temporal completo, a comparação com referências simples e a avaliação com usuários constituem os próximos passos para investigar esse potencial com maior rigor.
+
 \begin{thebibliography}{99}
 
 \bibitem{alves2018}

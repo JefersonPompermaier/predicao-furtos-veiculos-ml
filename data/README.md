@@ -9,7 +9,7 @@ A **Secretaria de Segurança Pública do Estado de São Paulo (SSP-SP)** foi def
 **Justificativa:** A SSP-SP disponibiliza publicamente microdados estruturados em nível de Boletim de Ocorrência (BO) contendo coordenadas geográficas precisas (Latitude e Longitude), o que é estritamente obrigatório para mitigar o viés espacial (Modifiable Areal Unit Problem - MAUP) em análises de padrões de pontos (*Hotspots*).
 
 **Processo de Ingestão:**
-* **Método:** Automação programática via **Web Crawler em Selenium** (`src/scraper_ssp_sp.py`). O robô resolve a barreira de extração imposta pelas tecnologias obsoletas (PostBacks ASP.NET) e faz o download contínuo da série.
+* **Método:** Coletor HTTP com `requests` e `BeautifulSoup` (`src/scraper_ssp_sp.py`), que reconstrói os PostBacks ASP.NET. A coleta depende da estrutura e disponibilidade do portal.
 * **Link Oficial para Download:** [Portal Transparência SSP - Dados Criminais (Veículos)](http://www.ssp.sp.gov.br/transparenciassp/Consulta.aspx)
 * **Janela Histórica Adotada:** 5 Anos (2019 a 2023) para balancear captura de sazonalidades (incluindo pandemia) sem sobrecarregar a infraestrutura local. Os arquivos brutos (formato `.xls`/`.csv`) são processados e baixados diretamente no diretório `data/SP/raw/`.
 
