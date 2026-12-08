@@ -1,6 +1,6 @@
 """Recalcula os resultados do artigo usando os artefatos exportados, sem treinar.
 
-Executar na raiz do repositório: python article/verificar_resultados.py
+Executar na raiz do repositório: python scripts/verificar_resultados.py
 """
 
 import hashlib
@@ -67,7 +67,7 @@ result = {
     'model_params': {k:model.get_params()[k] for k in ['n_estimators','max_depth','random_state','class_weight']},
     'evaluation_n_jobs': 1,
 }
-out = root / 'article/metricas_sprint4.json'
+out = root / 'docs/metricas_sprint4.json'
 out.write_text(json.dumps(result,ensure_ascii=False,indent=2,default=int),encoding='utf-8')
 print(out.read_text(encoding='utf-8'))
 
