@@ -234,6 +234,56 @@ Como verificação do comportamento da escala, foi executado um cenário fixo co
 \end{tabular}
 \end{table}
 
+\subsection{Registro visual da aplicação}
+As Figuras~\ref{fig:mapa-mvp} a~\ref{fig:calor-santos-mvp} apresentam capturas da interface em diferentes configurações de consulta e visualização. Os registros documentam a visão geral do mapa, a inspeção de uma coordenada, a variação horária do escore e duas representações da região de Santos e São Vicente. Os valores descritos correspondem às configurações visíveis em cada tela.
+
+A Figura~\ref{fig:mapa-mvp} apresenta o mapa híbrido na visão geral do estado de São Paulo, com data de referência de 15/10/2023, semana 42 e horário de análise às 20h. Na resolução H3 8, o painel informa 17.703 células, das quais 86 estão na faixa crítica (0,5\%) e 423 na faixa de atenção alta (2,4\%). O fator horário exibido é de 1,75 vez. A legenda organiza os escores do azul ao vermelho, permitindo relacionar as manchas de maior intensidade aos indicadores do painel.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figuras/mapa_risco.png}
+\caption{Visão geral do mapa híbrido em 15/10/2023, às 20h, na resolução H3 8.}
+\label{fig:mapa-mvp}
+\end{figure}
+
+A consulta pontual da Figura~\ref{fig:consulta-mvp} utiliza latitude $-23{,}539600$ e longitude $-46{,}616300$, no sistema WGS84, associadas à célula H3 de resolução 9 \texttt{89a8100c35bffff}. A tela exibe escore base semanal de 0,7229, escore horário de 0,6983 às 20h, percentil estadual de 93,7\% e 63 ocorrências no histórico de 2019--2023. A classificação semanal aparece como classe 1, com limiar de 0,50. O mapa localiza o hexágono consultado e apresenta seus indicadores em uma janela de inspeção. O percentil expressa a posição relativa do escore entre as células, e não a probabilidade de ocorrência.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figuras/consulta_local.png}
+\caption{Inspeção da coordenada $(-23{,}539600; -46{,}616300)$ e dos indicadores da célula H3 correspondente.}
+\label{fig:consulta-mvp}
+\end{figure}
+
+A Figura~\ref{fig:curva-mvp} complementa a consulta com o escore ajustado para cada uma das 24 horas. No cenário mostrado, os valores ficam aproximadamente entre 0,53 e 0,70, com maior intensidade por volta das 20h. Essa variação resulta da aplicação do perfil horário global ao componente espacial da célula; não representa um padrão horário aprendido especificamente para o local nem a contagem prevista de ocorrências em cada hora.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figuras/curva_horaria.png}
+\caption{Variação do escore horário da célula consultada ao longo das 24 horas.}
+\label{fig:curva-mvp}
+\end{figure}
+
+As Figuras~\ref{fig:hexagonos-santos-mvp} e~\ref{fig:calor-santos-mvp} mostram um recorte de Santos e São Vicente com data de referência de 31/12/2026, semana 52, turno noturno e horário de análise às 21h. Na primeira, o modo híbrido evidencia os polígonos H3 de resolução 8; o painel informa 17.703 células, 32 críticas (0,2\%) e 281 de atenção alta (1,6\%). Na segunda, o mapa de calor gaussiano utiliza a resolução 9, com 55.970 células, 319 críticas (0,6\%) e 2.457 de atenção alta (4,4\%). Esses totais correspondem à configuração estadual selecionada, não apenas à área de Santos visível no enquadramento. Em ambas as telas, o fator horário é de 1,64 vez.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figuras/mapa_santos_h3_8.png}
+\caption{Recorte de Santos e São Vicente no modo híbrido, com resolução H3 8 e referência em 31/12/2026, às 21h.}
+\label{fig:hexagonos-santos-mvp}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figuras/mapa_santos_calor_h3_9.png}
+\caption{Recorte de Santos e São Vicente no modo de calor gaussiano, com resolução H3 9 e referência em 31/12/2026, às 21h.}
+\label{fig:calor-santos-mvp}
+\end{figure}
+
+As duas capturas ilustram formas de apresentação da mesma região, mas alteram simultaneamente o modo de visualização e a resolução H3; por isso, não isolam o efeito de cada parâmetro. A seleção de uma data em 2026 utiliza a semana do ano sobre os artefatos históricos de 2019--2023, sem incorporar novos registros desse ano. Assim, as telas documentam o comportamento da interface, sem demonstrar validade preditiva para 2026 ou calibração probabilística dos escores.
+
+% Mantém as capturas desta subseção antes da Discussão.
+\clearpage
 \section{Discussão}
 
 \subsection{Interpretação das métricas e da evolução}
