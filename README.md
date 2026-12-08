@@ -107,3 +107,4 @@ O projeto LaTeX utiliza [artigo.tex](article/artigo.tex), [sbc-template.sty](art
 - **Artigo Científico completo:** Versão final com Trabalhos Futuros, Conclusão e capturas reais da interface em [LaTeX](article/artigo.tex), [PDF](article/Predição_de_furtos_e_roubos_de_veículos.pdf) e [figuras](article/figuras/).
 - **Reprodução e verificação:** Notebook consolidado para execução local ou no Colab ([04_reproducao.ipynb](notebooks/04_reproducao.ipynb)), ambiente congelado ([requirements-reproducao.txt](requirements-reproducao.txt)), script de auditoria de métricas ([scripts/verificar_resultados.py](scripts/verificar_resultados.py)) e resultados registrados ([docs/metricas_sprint4.json](docs/metricas_sprint4.json)).
 - **Aplicação publicada:** Versão final disponível no [Streamlit Community Cloud](https://predicao-furtos-veiculos.streamlit.app/).
+- **Link do Overleaf:** Artigo disponível no [Overleaf](https://www.overleaf.com/read/jzjtgvdqdbtd#674643)
